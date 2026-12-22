@@ -79,18 +79,32 @@ pub struct Jitter {
     pub angle: f32,
     /// Relative size variation.
     pub size: f32,
+    /// Shape variation of petals and sepals, 0 to 1.
+    pub shape: f32,
     pub seed: u32,
 }
 
 impl Default for Jitter {
     fn default() -> Self {
         Self {
-            position: 0.0,
-            angle: 0.0,
-            size: 0.0,
+            position: 0.01,
+            angle: 4.0,
+            size: 0.06,
+            shape: 0.4,
             seed: 42,
         }
     }
+}
+
+impl Jitter {
+    /// No variation.
+    pub const NONE: Jitter = Jitter {
+        position: 0.0,
+        angle: 0.0,
+        size: 0.0,
+        shape: 0.0,
+        seed: 0,
+    };
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -196,7 +210,7 @@ mod tests {
 
     fn origins(whorl: &Whorl, profile: &Profile) -> Vec<Vec3> {
         whorl
-            .placements(profile, 0.1, &Jitter::default(), 0)
+            .placements(profile, 0.1, &Jitter::NONE, 0)
             .iter()
             .map(|m| m.transform_point3(Vec3::ZERO))
             .collect()
@@ -225,7 +239,7 @@ mod tests {
             count: 1,
             ..Default::default()
         };
-        let m = whorl.placements(&disc(), 0.1, &Jitter::default(), 0)[0];
+        let m = whorl.placements(&disc(), 0.1, &Jitter::NONE, 0)[0];
         assert!(m.transform_vector3(Vec3::Y).dot(Vec3::X) > 0.999);
     }
 
@@ -265,12 +279,13 @@ mod tests {
             position: 0.1,
             angle: 10.0,
             size: 0.2,
+            shape: 0.0,
             seed: 7,
         };
         let whorl = Whorl::default();
         let a = whorl.placements(&disc(), 0.1, &jitter, 1);
         assert_eq!(a, whorl.placements(&disc(), 0.1, &jitter, 1));
         assert_ne!(a, whorl.placements(&disc(), 0.1, &jitter, 2));
-        assert_ne!(a, whorl.placements(&disc(), 0.1, &Jitter::default(), 1));
+        assert_ne!(a, whorl.placements(&disc(), 0.1, &Jitter::NONE, 1));
     }
 }

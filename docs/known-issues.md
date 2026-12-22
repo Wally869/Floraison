@@ -6,7 +6,7 @@ This document tracks known issues and limitations that are not immediately block
 
 ## Petals can intersect
 
-There is no collision detection. Wide petals in a dense flower can pass through each other. Adjust tilt, radius or scale to hide it.
+Petals of one flower are laid over each other, but not everywhere: the bases and the tight heart of a double flower can still cross. Two flowers of a plant are only kept apart as spheres, so their petal tips can touch. On trees, blossoms, leaves and branches are not compared.
 
 ## Petals have no thickness
 

@@ -4,11 +4,13 @@ import type {
 	InflorescenceParams,
 	Jitter,
 	LeafParams,
+	Crown,
 	Pattern,
 	PetalParams,
 	PistilParams,
 	ReceptacleParams,
 	StamenParams,
+	TreeParams,
 	TubeParams
 } from './params';
 
@@ -146,6 +148,7 @@ export const jitterFields: Field<Jitter>[] = [
 	j('position', 'Position', 0, 0.2),
 	j('angle', 'Angle', 0, 30, 0.5, { unit: '°' }),
 	j('size', 'Size', 0, 0.5),
+	j('shape', 'Petal shape', 0, 1),
 	j('seed', 'Seed', 1, 9999, 1)
 ];
 
@@ -229,8 +232,46 @@ export const stemFields: Field<InflorescenceParams>[] = [
 	n('peduncle_length', 'Length below the flowers', 0, 20, 0.1),
 	n('axis_bend', 'Axis bend', -1.2, 1.2, 0.01, { hint: '1 = half a turn' }),
 	n('tropism', 'Tropism', -1, 1, 0.01, { hint: '- = flowers droop, + = flowers go up' }),
-	n('stem_hardness', 'Stem hardness', 0, 1, 0.01, { hint: 'Resistance to tropism' })
+	n('sag', 'Sag', 0, 1.5, 0.01, { hint: 'Long thin stalks bend under their weight' }),
+	n('stem_hardness', 'Stem hardness', 0, 1, 0.01, { hint: 'Resistance to sag and tropism' })
 ];
+
+export const naturalFields: Field<InflorescenceParams>[] = [
+	n('irregularity', 'Irregularity', 0, 1, 0.01, { hint: '0 = perfectly regular' }),
+	n('spacing', 'Room between flowers', 0, 1.5, 0.01, {
+		hint: 'Flowers bend their stalks until they do not overlap'
+	}),
+	n('seed', 'Seed', 1, 9999, 1)
+];
+
+const w = range<TreeParams>();
+export const treeFields: Field<TreeParams>[] = [
+	w('height', 'Height', 6, 50, 0.5),
+	w('crown_radius', 'Crown radius', 2, 25, 0.5),
+	w('trunk', 'Bare trunk', 0, 0.8, 0.01, { hint: 'Fraction of the height' }),
+	w('stems', 'Trunks', 1, 9, 1, { hint: 'More than one makes a shrub' }),
+	w('density', 'Branch density', 50, 1500, 10),
+	w('gnarl', 'Gnarl', 0, 1),
+	w('tropism', 'Branch direction', -0.6, 0.6, 0.01, { hint: '- = down, + = up' }),
+	w('weeping', 'Weeping', 0, 0.7, 0.01, { hint: 'Length of the hanging shoots' }),
+	w('trunk_width', 'Trunk width', 0.1, 2.5),
+	w('twig_width', 'Twig width', 0.02, 0.2),
+	color<TreeParams>()('bark_color', 'Bark color')
+];
+export const blossomFields: Field<TreeParams>[] = [
+	w('blossoms', 'Blossoms', 0, 1200, 5, { hint: 'Flowers, or inflorescences if enabled' }),
+	w('blossom_size', 'Blossom size', 0.05, 1.5),
+	w('blossom_tropism', 'Blossom direction', -1, 1, 0.01, { hint: '-1 = hang, +1 = stand up' }),
+	w('bloom', 'Bloom', 0, 1, 0.01, { hint: '0 = all buds, 1 = all open' }),
+	w('fallen_petals', 'Fallen petals', 0, 1000, 10)
+];
+export const crownNames: Record<Crown, string> = {
+	Round: 'Round',
+	Umbrella: 'Umbrella',
+	Cone: 'Cone',
+	Column: 'Column',
+	Vase: 'Vase'
+};
 
 export const ageFields: Field<InflorescenceParams>[] = [
 	n('age_distribution', 'Age', 0, 1, 0.01, { hint: '0 = all buds, 1 = all open' }),

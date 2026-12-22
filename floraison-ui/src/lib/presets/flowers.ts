@@ -1055,18 +1055,18 @@ export const singleFlowers = {
 		flower: build({
 			petals: [
 				// Standards go up and close, falls hang down.
-				ring(3, 0.35, 26, {
+				ring(3, 0.35, 24, {
 					offset: 30,
 					shape: {
 						length: 3.2,
-						width: 2.4,
+						width: 2.1,
 						base_width: 0.3,
 						widest: 0.62,
 						tip_sharpness: 0.15,
-						curl: 0.36,
+						curl: 0.16,
 						cup: 0.22,
-						ruffle_freq: 2.5,
-						ruffle_amp: 0.14,
+						ruffle_freq: 2,
+						ruffle_amp: 0.08,
 						color: hex('#a58be0'),
 						color_base: hex('#e9ddb0'),
 						resolution: 22

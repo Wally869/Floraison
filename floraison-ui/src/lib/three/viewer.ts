@@ -9,6 +9,8 @@ import type { MeshArrays } from '$lib/workers/generation.worker';
 const SCREENSHOT_SIZE = 2048;
 /** From the model to the camera. */
 const VIEW_DIRECTION = new THREE.Vector3(0.35, 0.5, 1).normalize();
+/** Space around the model. 1 = its bounding sphere touches the window. */
+const MARGIN = 1.2;
 const LIGHT_DIRECTION = new THREE.Vector3(0.5, 1, 0.7).normalize();
 
 export class Viewer {
@@ -33,6 +35,8 @@ export class Viewer {
 	private model = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
 	private resizeObserver: ResizeObserver;
 	private frameRequest = 0;
+	/** Distance at which the complete model is visible. 0 = not framed yet. */
+	private fitDistance = 0;
 
 	constructor(private canvas: HTMLCanvasElement) {
 		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -102,7 +106,7 @@ export class Viewer {
 
 		this.fitLight();
 		if (reframe) {
-			this.frame();
+			this.frame(true);
 		} else {
 			// Follow the center of the model. The view of the user stays the same.
 			const shift = this.bounds.center.clone().sub(before);
@@ -135,19 +139,27 @@ export class Viewer {
 		this.renderer.shadowMap.needsUpdate = true;
 	}
 
-	/** Show the complete model from the default direction. */
-	frame() {
+	/**
+	 * Show the complete model. With `keepView`, the direction and the zoom that
+	 * the user has set stay. Without it, they go back to the default.
+	 */
+	frame(keepView = false) {
 		const { center, radius } = this.bounds;
 		const half = THREE.MathUtils.degToRad(this.camera.fov / 2);
 		// A narrow window limits the horizontal field of view.
 		const limit = Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect));
-		const distance = (radius / Math.sin(limit)) * 1.02;
+		const fit = (radius / Math.sin(limit)) * MARGIN;
+		const offset = this.camera.position.clone().sub(this.controls.target);
+		const keep = keepView && this.fitDistance > 0;
+		const direction = keep ? offset.clone().normalize() : VIEW_DIRECTION;
+		const distance = keep ? (offset.length() / this.fitDistance) * fit : fit;
+		this.fitDistance = fit;
 		this.controls.target.copy(center);
-		this.controls.minDistance = radius * 0.2;
-		this.controls.maxDistance = distance * 4;
-		this.camera.position.copy(center).addScaledVector(VIEW_DIRECTION, distance);
+		this.controls.minDistance = radius * 0.1;
+		this.controls.maxDistance = fit * 4;
+		this.camera.position.copy(center).addScaledVector(direction, distance);
 		this.camera.near = radius * 0.02;
-		this.camera.far = distance * 12;
+		this.camera.far = fit * 12;
 		this.camera.updateProjectionMatrix();
 		this.invalidate();
 	}

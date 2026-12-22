@@ -1,22 +1,26 @@
 //! Structure of an inflorescence, without any flower geometry.
 
+use crate::spacing::Bloom;
 use crate::{InflorescenceParams, Pattern};
 use floraison_components::PetalParams;
 use floraison_core::curve::attach;
 use floraison_core::reconstruct::reconstruct;
-use floraison_core::{bent_spine, lerp, Bend, Frame, Mat4, Polyline, Quat, Vec3};
+use floraison_core::{
+    bent_spine, lerp, noise, smoothstep, Bend, Frame, Mat4, Polyline, Quat, Vec3,
+};
 use std::f32::consts::{PI, TAU};
 
 /// Upper limits against runaway parameter combinations.
-const MAX_SITES: usize = 2500;
+pub(crate) const MAX_SITES: usize = 2500;
 const MAX_NESTING: usize = 3;
 const MAX_LEVELS: u32 = 7;
 
-/// A stem segment with a radius at each end.
+/// A stem segment with a radius at each frame.
 #[derive(Debug, Clone)]
 pub struct Stem {
     pub frames: Vec<Frame>,
-    pub radius: (f32, f32),
+    pub radii: Vec<f32>,
+    pub color: Vec3,
 }
 
 /// A place for one flower.
@@ -26,32 +30,62 @@ pub struct Site {
     pub scale: f32,
     /// 0 = youngest, 1 = oldest.
     pub age: f32,
+    /// Index of the stalk that carries only this flower.
+    pub stalk: Option<usize>,
+}
+
+/// A leaf or a bract.
+#[derive(Debug, Clone, Copy)]
+pub struct Blade<'a> {
+    pub shape: &'a PetalParams,
+    pub matrix: Mat4,
+    /// Selects one of some random variants of the shape.
+    pub variant: u32,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Layout<'a> {
     pub stems: Vec<Stem>,
     pub sites: Vec<Site>,
-    /// Leaves and bracts.
-    pub foliage: Vec<(&'a PetalParams, Mat4)>,
+    pub foliage: Vec<Blade<'a>>,
 }
 
 /// Compute the structure for `params`, with the stem base at the origin.
-pub fn layout(params: &InflorescenceParams) -> Layout<'_> {
+///
+/// `bloom` is the size of an open flower. With it, flowers make room for each
+/// other.
+pub fn layout(params: &InflorescenceParams, bloom: Option<Bloom>) -> Layout<'_> {
     let mut out = Layout::default();
     let root = Site {
         frame: Frame::IDENTITY,
         scale: 1.0,
         age: 1.0,
+        stalk: None,
     };
+    grow(params, root, params.seed, 0, &mut out);
+    if let Some(bloom) = bloom {
+        bloom.make_room(&mut out, params.spacing);
+    }
+    out
+}
+
+/// Grow an inflorescence at `root` and add it to `out`.
+pub(crate) fn grow<'a>(
+    params: &'a InflorescenceParams,
+    root: Site,
+    seed: u32,
+    nesting: usize,
+    out: &mut Layout<'a>,
+) {
     Builder {
         params,
         root,
-        nesting: 0,
-        out: &mut out,
+        nesting,
+        seed,
+        draws: 0,
+        out,
     }
     .build();
-    out
 }
 
 struct Builder<'a, 'o> {
@@ -59,7 +93,17 @@ struct Builder<'a, 'o> {
     /// Where this inflorescence starts. `age` is that of the parent branch.
     root: Site,
     nesting: usize,
+    seed: u32,
+    /// Number of random values used.
+    draws: u32,
     out: &'o mut Layout<'a>,
+}
+
+/// End of a stalk, and the stem that it is.
+#[derive(Clone, Copy)]
+struct Tip {
+    frame: Frame,
+    stalk: Option<usize>,
 }
 
 impl Builder<'_, '_> {
@@ -70,7 +114,7 @@ impl Builder<'_, '_> {
                 let axis = self.axis(p.peduncle_length);
                 let tip = axis.at(1.0);
                 let frame = Frame::facing(tip.position, tip.direction());
-                self.terminal(frame, 1.0, p.flower_size_top);
+                self.terminal(Tip { frame, stalk: None }, 1.0, p.flower_size_top);
             }
             Pattern::Umbel => self.umbel(),
             Pattern::Raceme | Pattern::Spike | Pattern::Corymb => self.racemose(),
@@ -79,6 +123,12 @@ impl Builder<'_, '_> {
                 self.cyme(axis.at(1.0), 0);
             }
         }
+    }
+
+    /// Random value in `[-range, range]`, scaled by the irregularity.
+    fn vary(&mut self, range: f32) -> f32 {
+        self.draws += 1;
+        noise(self.seed, self.draws) * range * self.params.irregularity
     }
 
     /// Main axis in world space. Also emits its stem and its leaves.
@@ -103,8 +153,13 @@ impl Builder<'_, '_> {
                 tip_curl: p.axis_bend * 0.7,
                 ..Default::default()
             };
-            let steps = if p.axis_bend.abs() > 1e-3 { 20 } else { 1 };
-            bent_spine(length, &bend, steps)
+            let straight = p.axis_bend.abs() < 1e-3 && p.irregularity <= 0.0;
+            let steps = match (straight, self.nesting) {
+                (true, _) => 1,
+                (_, 0) => 24,
+                _ => 6,
+            };
+            self.wander(bent_spine(length, &bend, steps))
         };
         let frames: Vec<Frame> = local
             .iter()
@@ -116,17 +171,43 @@ impl Builder<'_, '_> {
             })
             .collect();
         let axis = Polyline::from_frames(frames.clone());
-        self.stem(frames, 1.0, 0.65);
+        let radius = p.stem_width * self.root.scale;
+        let last = (frames.len() - 1) as f32;
+        let radii = (0..frames.len())
+            .map(|i| radius * lerp(1.0, 0.6, i as f32 / last))
+            .collect();
+        self.out.stems.push(Stem {
+            frames,
+            radii,
+            color: p.stem_color,
+        });
         self.leaves(&axis);
         axis
     }
 
-    fn stem(&mut self, frames: Vec<Frame>, base: f32, tip: f32) {
-        let radius = self.params.stem_width * self.root.scale;
-        self.out.stems.push(Stem {
-            frames,
-            radius: (radius * base, radius * tip),
-        });
+    /// Add slow random bends. No stem in nature is a ruler.
+    fn wander(&mut self, mut frames: Vec<Frame>) -> Vec<Frame> {
+        let bends: [f32; 6] = std::array::from_fn(|i| self.vary(0.3 / (1.0 + (i / 2) as f32)));
+        let last = (frames.len() - 1) as f32;
+        let turn = |t: f32| {
+            let wave = |k: usize| {
+                (0..3)
+                    .map(|i| bends[k + 2 * i] * (PI * (i as f32 + 0.5) * t).sin())
+                    .sum::<f32>()
+            };
+            Quat::from_rotation_x(wave(0)) * Quat::from_rotation_z(wave(1))
+        };
+        let steps: Vec<Vec3> = frames
+            .windows(2)
+            .map(|w| w[1].position - w[0].position)
+            .collect();
+        for (i, step) in steps.into_iter().enumerate() {
+            frames[i + 1].position = frames[i].position + turn((i as f32 + 0.5) / last) * step;
+        }
+        for (i, frame) in frames.iter_mut().enumerate() {
+            frame.rotation = (turn(i as f32 / last) * frame.rotation).normalize();
+        }
+        frames
     }
 
     fn leaves(&mut self, axis: &Polyline) {
@@ -139,66 +220,151 @@ impl Builder<'_, '_> {
             let node = i / per_node;
             let t = node as f32 / last_node.max(1) as f32;
             let azimuth = leaves.rotation_angle.to_radians() * node as f32
-                + TAU * (i % per_node) as f32 / per_node as f32;
+                + TAU * (i % per_node) as f32 / per_node as f32
+                + self.vary(0.4);
             let mut frame = axis.at(lerp(leaves.start, leaves.end, t));
-            frame.rotation *= attach(azimuth, leaves.angle.to_radians());
-            let scale = lerp(1.0, leaves.top_scale, t) * self.root.scale;
-            self.out.foliage.push((&leaves.shape, frame.matrix(scale)));
+            let tilt = leaves.angle.to_radians() * (1.0 + self.vary(0.45));
+            frame.rotation *= attach(azimuth, tilt);
+            let size = 1.0 + self.vary(0.3);
+            let scale = lerp(1.0, leaves.top_scale, t) * self.root.scale * size;
+            self.out.foliage.push(Blade {
+                shape: &leaves.shape,
+                matrix: frame.matrix(scale),
+                variant: i,
+            });
         }
     }
 
-    /// Grow a stalk from `start` and return its end. `length` is not scaled.
+    /// Points of a stalk in world space, and its direction at the end.
     ///
-    /// The stalk turns toward up or down as set by tropism and hardness.
-    fn stalk(&mut self, start: Frame, length: f32, thickness: f32) -> Frame {
+    /// The stalk leaves the axis `along` its direction and turns to that of
+    /// `start`. It then sags, wanders and follows light or gravity. `lift`
+    /// turns it up at the end, as in a corymb.
+    fn stalk_path(
+        &self,
+        start: Frame,
+        along: Vec3,
+        length: f32,
+        radius: f32,
+        lift: f32,
+        wander: [Vec3; 2],
+    ) -> (Vec<Vec3>, Vec3) {
         let p = self.params;
-        let length = length * self.root.scale;
-        if length < 1e-4 {
-            return Frame::facing(start.position, start.direction());
-        }
+        let soft = 1.0 - p.stem_hardness.clamp(0.0, 1.0);
         let direction = start.direction();
-        let pull = (p.tropism * (1.0 - p.stem_hardness)).clamp(-1.0, 1.0);
-        let target = Vec3::Y * pull.signum();
-        let angle = direction.angle_between(target) * pull.abs();
-        let pivot = direction.cross(target).normalize_or(Vec3::X);
-        let steps = ((angle * 5.0).ceil() as usize).clamp(1, 10);
+        // A cantilever: the bend grows with the length to width ratio.
+        let slender = length / (2.0 * radius).max(1e-5);
+        let sag = 1.5 * p.sag * soft * (1.0 - (-(slender / 55.0).powi(2)).exp());
+        let pull = (p.tropism * soft).clamp(-1.0, 1.0);
+        let supple = (slender / 14.0).min(1.0);
 
+        let heading = |t: f32| {
+            let mut d = direction;
+            d = turn_to(
+                d,
+                along,
+                0.45 * soft * supple * (1.0 - smoothstep(t / 0.45)),
+            );
+            // Only the horizontal part of the weight bends the stalk.
+            let level = (1.0 - d.y * d.y).max(0.0).sqrt();
+            let droop = sag * level * t * (1.4 - 0.4 * t);
+            let angle = d.angle_between(Vec3::NEG_Y).max(1e-3);
+            d = turn_to(d, Vec3::NEG_Y, droop / angle);
+            d = (d + supple * (wander[0] * (PI * t).sin() + wander[1] * t)).normalize_or(d);
+            d = turn_to(d, self.root.frame.direction(), lift * t * t);
+            turn_to(d, Vec3::Y * pull.signum(), pull.abs() * t * t)
+        };
+        let steps = if self.nesting > 0 || slender < 6.0 {
+            4
+        } else {
+            16
+        };
         let mut position = start.position;
         let mut points = vec![position];
         for i in 0..steps {
-            let k = (i as f32 + 0.5) / steps as f32;
-            let heading = Quat::from_axis_angle(pivot, angle * k * k) * direction;
-            position += heading * (length / steps as f32);
+            position += heading((i as f32 + 0.5) / steps as f32) * (length / steps as f32);
             points.push(position);
         }
-        let frames = Polyline::from_points(&points).frames().to_vec();
-        self.stem(frames, thickness, thickness * 0.8);
-        let end = Quat::from_axis_angle(pivot, angle) * direction;
-        Frame::facing(position, end)
+        (points, heading(1.0))
+    }
+
+    /// Grow a stalk from `start`. `length` is not scaled.
+    fn stalk(&mut self, start: Frame, along: Vec3, length: f32, thickness: f32) -> Tip {
+        let length = length * self.root.scale;
+        if length < 1e-4 {
+            return Tip {
+                frame: Frame::facing(start.position, start.direction()),
+                stalk: None,
+            };
+        }
+        let radius = self.stalk_radius(length, thickness);
+        let wander = self.stalk_wander();
+        let (points, end) = self.stalk_path(start, along, length, radius, 0.0, wander);
+        self.emit_stalk(&points, end, radius)
+    }
+
+    fn stalk_wander(&mut self) -> [Vec3; 2] {
+        std::array::from_fn(|_| Vec3::from_array(std::array::from_fn(|_| self.vary(0.4))))
+    }
+
+    /// Long stalks are thicker, or they could not carry a flower.
+    fn stalk_radius(&self, length: f32, thickness: f32) -> f32 {
+        let radius = self.params.stem_width * self.root.scale * thickness;
+        radius * (length / (90.0 * radius).max(1e-5)).max(1.0).sqrt()
+    }
+
+    fn emit_stalk(&mut self, points: &[Vec3], end: Vec3, radius: f32) -> Tip {
+        let frames = Polyline::from_points(points).frames().to_vec();
+        let last = (frames.len() - 1) as f32;
+        let radii = (0..frames.len())
+            .map(|i| {
+                let t = i as f32 / last;
+                // Swollen at the joint and below the flower.
+                let joint = 0.7 * (1.0 - t / 0.15).max(0.0) + 0.45 * ((t - 0.85) / 0.15).max(0.0);
+                radius * lerp(1.0, 0.75, t) * (1.0 + joint)
+            })
+            .collect();
+        self.out.stems.push(Stem {
+            frames,
+            radii,
+            color: self.params.stem_color,
+        });
+        Tip {
+            frame: Frame::facing(points[points.len() - 1], end),
+            stalk: Some(self.out.stems.len() - 1),
+        }
     }
 
     /// End of a branch: a flower, or the nested inflorescence.
-    fn terminal(&mut self, frame: Frame, age: f32, size: f32) {
+    fn terminal(&mut self, tip: Tip, age: f32, size: f32) {
         if self.out.sites.len() >= MAX_SITES {
             return;
         }
+        let age = (age + self.vary(0.15)).clamp(0.0, 1.0);
+        let size = size * (1.0 + self.vary(0.2));
         let site = Site {
-            frame,
+            frame: tip.frame,
             scale: size.max(0.0) * self.root.scale,
             age: if self.nesting == 0 {
                 age
             } else {
                 0.6 * self.root.age + 0.4 * age
             },
+            stalk: tip.stalk,
         };
         match &self.params.sub {
-            Some(sub) if self.nesting + 1 < MAX_NESTING => Builder {
-                params: sub,
-                root: site,
-                nesting: self.nesting + 1,
-                out: self.out,
+            Some(sub) if self.nesting + 1 < MAX_NESTING => {
+                self.draws += 1;
+                Builder {
+                    params: sub,
+                    root: site,
+                    nesting: self.nesting + 1,
+                    seed: (noise(self.seed ^ sub.seed, self.draws) * 1e9) as i32 as u32,
+                    draws: 0,
+                    out: self.out,
+                }
+                .build()
             }
-            .build(),
             _ => self.out.sites.push(site),
         }
     }
@@ -210,8 +376,12 @@ impl Builder<'_, '_> {
                 // Just below the branch that it carries.
                 rotation: base.rotation * attach(azimuth, tilt + 0.25),
             };
-            let matrix = frame.matrix(size * self.root.scale);
-            self.out.foliage.push((shape, matrix));
+            self.draws += 1;
+            self.out.foliage.push(Blade {
+                shape,
+                matrix: frame.matrix(size * self.root.scale),
+                variant: self.draws,
+            });
         }
     }
 
@@ -221,6 +391,8 @@ impl Builder<'_, '_> {
         let count = p.branch_count.max(1);
         let cos_center = p.angle_top.to_radians().cos();
         let cos_edge = p.angle_bottom.to_radians().cos();
+        // Angle between neighbors, so that the variation has the correct size.
+        let gap = (2.0 * TAU * (cos_center - cos_edge).abs() / count as f32).sqrt();
         for i in 0..count {
             // 0 = center, 1 = edge. A uniform cosine covers the sphere evenly.
             let t = if count > 1 {
@@ -229,7 +401,9 @@ impl Builder<'_, '_> {
                 0.0
             };
             let tilt = lerp(cos_center, cos_edge, t).clamp(-1.0, 1.0).acos();
-            let azimuth = p.rotation_angle.to_radians() * i as f32;
+            let azimuth = p.rotation_angle.to_radians() * i as f32
+                + self.vary(0.6) * gap / tilt.sin().max(0.2);
+            let tilt = tilt + self.vary(0.6) * gap;
             let size = lerp(p.flower_size_top, p.flower_size_bottom, t);
             self.bract(&tip, azimuth, tilt, size);
             let start = Frame {
@@ -237,7 +411,8 @@ impl Builder<'_, '_> {
                 ..tip
             };
             let length = lerp(p.branch_length_top, p.branch_length_bottom, t);
-            let end = self.stalk(start, length, 0.45);
+            let length = length * (1.0 + self.vary(0.25));
+            let end = self.stalk(start, tip.direction(), length, 0.45);
             // Indeterminate: the outer flowers open first.
             self.terminal(end, t, size);
         }
@@ -254,6 +429,7 @@ impl Builder<'_, '_> {
         let mut heights = vec![p.peduncle_length.max(0.0)];
         for node in 1..nodes {
             let gap = lerp(p.internode_bottom, p.internode_top, along(node - 1));
+            let gap = gap * (1.0 + self.vary(0.6));
             heights.push(heights[heights.len() - 1] + gap.max(0.0));
         }
         let total = heights[heights.len() - 1].max(0.01);
@@ -268,29 +444,56 @@ impl Builder<'_, '_> {
             let t = along(node);
             let base = axis.at(heights[node as usize] / total);
             let azimuth = p.rotation_angle.to_radians() * node as f32
-                + TAU * (i % per_node) as f32 / per_node as f32;
+                + TAU * (i % per_node) as f32 / per_node as f32
+                + self.vary(0.5);
             let tilt = lerp(p.angle_bottom, p.angle_top, t).to_radians();
+            let tilt = tilt * (1.0 + self.vary(0.35));
             let size = lerp(p.flower_size_bottom, p.flower_size_top, t);
             self.bract(&base, azimuth, tilt, size);
 
             let rotation = base.rotation * attach(azimuth, tilt);
             let direction = rotation * Vec3::Y;
-            let (offset, length) = match p.pattern {
-                Pattern::Spike => (surface * 0.8, 0.0),
-                Pattern::Corymb => {
-                    let rise = (top - base.position).dot(up) / self.root.scale.max(1e-6);
-                    (0.0, (rise / direction.dot(up).max(0.25)).max(0.0))
-                }
-                _ => (0.0, lerp(p.branch_length_bottom, p.branch_length_top, t)),
-            };
-            let start = Frame {
-                position: base.position + direction * offset,
+            let mut start = Frame {
+                position: base.position,
                 rotation,
             };
-            let end = self.stalk(start, length, 0.5);
+            let end = match p.pattern {
+                Pattern::Spike => {
+                    start.position += direction * surface * 0.8;
+                    self.stalk(start, base.direction(), 0.0, 0.5)
+                }
+                Pattern::Corymb => self.corymb_stalk(start, base.direction(), top),
+                _ => {
+                    let length = lerp(p.branch_length_bottom, p.branch_length_top, t);
+                    let length = length * (1.0 + self.vary(0.35));
+                    self.stalk(start, base.direction(), length, 0.5)
+                }
+            };
             // Indeterminate: the lower flowers open first.
             self.terminal(end, 1.0 - t, size);
         }
+    }
+
+    /// A stalk that curves up and ends at the height of `top`.
+    fn corymb_stalk(&mut self, start: Frame, along: Vec3, top: Vec3) -> Tip {
+        const LIFT: f32 = 0.75;
+        let up = self.root.frame.direction();
+        let rise = (top - start.position).dot(up) * (1.0 + self.vary(0.12));
+        if rise < 1e-4 {
+            return self.stalk(start, along, 0.0, 0.5);
+        }
+        let wander = self.stalk_wander();
+        let mut length = rise;
+        let mut radius = self.stalk_radius(length, 0.5);
+        let (mut points, mut end) = self.stalk_path(start, along, length, radius, LIFT, wander);
+        for _ in 0..6 {
+            // The shape changes with the length, so approach it in steps.
+            let height = (points[points.len() - 1] - start.position).dot(up);
+            length = (length * rise / height.max(0.3 * length)).min(2.5 * rise);
+            radius = self.stalk_radius(length, 0.5);
+            (points, end) = self.stalk_path(start, along, length, radius, LIFT, wander);
+        }
+        self.emit_stalk(&points, end, radius)
     }
 
     /// Dichasium and drepanium: a terminal flower, then one or two branches
@@ -304,7 +507,8 @@ impl Builder<'_, '_> {
         // Determinate: the central flower opens first.
         let age = 1.0 - level as f32 / (levels + 1) as f32;
         let size = p.flower_size_bottom * p.size_ratio.powi(power);
-        let head = self.stalk(node, p.head_length * p.head_ratio.powi(power), thickness);
+        let head = p.head_length * p.head_ratio.powi(power) * (1.0 + self.vary(0.3));
+        let head = self.stalk(node, node.direction(), head, thickness);
         self.terminal(head, age, size);
         if level >= levels {
             return;
@@ -319,13 +523,16 @@ impl Builder<'_, '_> {
         };
         for side in 0..sides {
             // Azimuth -90 degrees continues the turn of the parent branch.
-            let azimuth = p.rotation_angle.to_radians() - PI / 2.0 + PI * side as f32;
+            let azimuth =
+                p.rotation_angle.to_radians() - PI / 2.0 + PI * side as f32 + self.vary(0.5);
+            let tilt = tilt * (1.0 + self.vary(0.35));
             self.bract(&node, azimuth, tilt, size);
             let start = Frame {
                 rotation: node.rotation * attach(azimuth, tilt),
                 ..node
             };
-            let end = self.stalk(start, length, thickness);
+            let length = length * (1.0 + self.vary(0.3));
+            let end = self.stalk(start, node.direction(), length, thickness).frame;
             // Keep the roll of the branch, so that the turn stays in its plane.
             let bend = Quat::from_rotation_arc(start.direction(), end.direction());
             let next = Frame {
@@ -337,6 +544,16 @@ impl Builder<'_, '_> {
     }
 }
 
+/// Turn unit vector `d` toward `target` by the fraction `k` of their angle.
+pub(crate) fn turn_to(d: Vec3, target: Vec3, k: f32) -> Vec3 {
+    if k <= 0.0 {
+        return d;
+    }
+    let angle = d.angle_between(target);
+    let axis = d.cross(target).normalize_or(d.any_orthonormal_vector());
+    Quat::from_axis_angle(axis, angle * k.min(1.0)) * d
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,13 +561,15 @@ mod tests {
     fn params(pattern: Pattern) -> InflorescenceParams {
         InflorescenceParams {
             pattern,
+            irregularity: 0.0,
+            sag: 0.0,
             ..Default::default()
         }
     }
 
     /// Flower sites of parameters that do not outlive the call.
     fn sites(params: InflorescenceParams) -> Vec<Site> {
-        layout(&params).sites
+        layout(&params, None).sites
     }
 
     #[test]
@@ -361,12 +580,16 @@ mod tests {
             Pattern::Corymb,
             Pattern::Umbel,
         ] {
-            assert_eq!(layout(&params(pattern)).sites.len(), 12, "{pattern:?}");
+            assert_eq!(
+                layout(&params(pattern), None).sites.len(),
+                12,
+                "{pattern:?}"
+            );
         }
-        assert_eq!(layout(&params(Pattern::Solitary)).sites.len(), 1);
+        assert_eq!(layout(&params(Pattern::Solitary), None).sites.len(), 1);
         // A full binary tree and a chain, 3 levels below the first flower.
-        assert_eq!(layout(&params(Pattern::Dichasium)).sites.len(), 15);
-        assert_eq!(layout(&params(Pattern::Drepanium)).sites.len(), 4);
+        assert_eq!(layout(&params(Pattern::Dichasium), None).sites.len(), 15);
+        assert_eq!(layout(&params(Pattern::Drepanium), None).sites.len(), 4);
     }
 
     #[test]
@@ -377,7 +600,7 @@ mod tests {
             angle_top: 80.0,
             ..params(Pattern::Raceme)
         };
-        let l = layout(&p);
+        let l = layout(&p, None);
         let angle = |s: &Site| s.frame.direction().angle_between(Vec3::Y).to_degrees();
         assert!((angle(&l.sites[0]) - 10.0).abs() < 0.5);
         assert!((angle(&l.sites[11]) - 80.0).abs() < 0.5);
@@ -438,7 +661,7 @@ mod tests {
             branch_count: 5,
             ..params(Pattern::Umbel)
         }));
-        assert_eq!(layout(&p).sites.len(), 60);
+        assert_eq!(layout(&p, None).sites.len(), 60);
     }
 
     #[test]
@@ -448,7 +671,7 @@ mod tests {
                 tropism,
                 ..params(Pattern::Raceme)
             };
-            for s in layout(&p).sites {
+            for s in layout(&p, None).sites {
                 assert!((s.frame.direction().y - sign).abs() < 1e-2);
             }
         }
@@ -457,7 +680,7 @@ mod tests {
             stem_hardness: 1.0,
             ..params(Pattern::Raceme)
         };
-        assert!(layout(&hard).sites[0].frame.direction().y > 0.0);
+        assert!(layout(&hard, None).sites[0].frame.direction().y > 0.0);
     }
 
     #[test]
@@ -473,7 +696,7 @@ mod tests {
             peduncle_length: 7.0,
             ..params(Pattern::Solitary)
         };
-        let l = layout(&p);
+        let l = layout(&p, None);
         let frames = &l.stems[0].frames;
         let length: f32 = frames
             .windows(2)
@@ -488,6 +711,6 @@ mod tests {
         let mut p = params(Pattern::Raceme);
         p.branch_count = 200;
         p.sub = Some(Box::new(p.clone()));
-        assert_eq!(layout(&p).sites.len(), MAX_SITES);
+        assert_eq!(layout(&p, None).sites.len(), MAX_SITES);
     }
 }

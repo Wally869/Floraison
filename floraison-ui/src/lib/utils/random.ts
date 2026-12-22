@@ -4,11 +4,13 @@ import {
 	inflorescence,
 	leaves,
 	petal,
+	tree,
 	type Color,
 	type InflorescenceParams,
 	type Pattern,
 	type PetalParams,
 	type PlantParams,
+	type TreeParams,
 	type Whorl
 } from '../params';
 import { build, fill, pair, ring, single, spiral } from '../presets/build';
@@ -221,8 +223,56 @@ function randomInflorescence(t: Tools, pattern: Pattern): InflorescenceParams {
 	}
 }
 
+function randomTree(t: Tools, hanging: boolean, flowersEach: number): TreeParams {
+	const height = t.range(14, 28);
+	const shrub = t.chance(0.25);
+	const green = hslToRgb(t.range(0.2, 0.36), t.range(0.3, 0.55), t.range(0.25, 0.42));
+	return tree({
+		crown: t.pick(['Round', 'Umbrella', 'Umbrella', 'Cone', 'Column', 'Vase'] as const),
+		height,
+		crown_radius: height * t.range(0.3, 0.55),
+		trunk: shrub ? 0.08 : t.range(0.2, 0.5),
+		stems: shrub ? t.int(3, 6) : 1,
+		density: t.int(220, 700),
+		gnarl: t.range(0.15, 0.85),
+		tropism: t.range(-0.1, 0.3),
+		weeping: t.chance(0.2) ? t.range(0.25, 0.55) : 0,
+		trunk_width: height * (shrub ? 0.02 : t.range(0.025, 0.045)),
+		bark_color: hslToRgb(t.range(0.03, 0.1), t.range(0.08, 0.35), t.range(0.2, 0.5)),
+		blossoms: Math.round(t.range(200, 600) / flowersEach ** 0.65),
+		blossom_size: t.range(0.3, 0.45),
+		blossom_tropism: hanging ? -0.9 : t.range(-0.2, 0.6),
+		leaf_count: t.pick([0, 200, 700]),
+		leaf: { length: t.range(0.9, 1.7), width: t.range(0.35, 1), color: green },
+		fallen_petals: t.pick([0, 100, 300]),
+		seed: t.int(1, 9999)
+	});
+}
+
 export function randomPlant(rng: Rng = Math.random): PlantParams {
 	const t = tools(rng);
+	if (t.chance(0.25)) {
+		const flowers = [randomFlower(t, true)];
+		const pattern = t.pick([null, 'Umbel', 'Raceme'] as const);
+		if (!pattern) return { flowers, inflorescence: null, tree: randomTree(t, false, 1) };
+		const count = pattern === 'Umbel' ? t.int(3, 5) : t.int(8, 16);
+		const length = t.range(0.8, 2);
+		const cluster = inflorescence({
+			pattern,
+			branch_count: count,
+			peduncle_length: 0.6,
+			internode_bottom: 0.9,
+			internode_top: 0.6,
+			angle_bottom: 75,
+			angle_top: 30,
+			branch_length_bottom: length,
+			branch_length_top: length * 0.6,
+			flower_size_bottom: 0.7,
+			flower_size_top: 0.5,
+			seed: t.int(1, 9999)
+		});
+		return { flowers, inflorescence: cluster, tree: randomTree(t, pattern === 'Raceme', count) };
+	}
 	const pattern = t.pick([
 		null,
 		null,
@@ -238,7 +288,8 @@ export function randomPlant(rng: Rng = Math.random): PlantParams {
 	const small = pattern !== null && pattern !== 'Solitary';
 	return {
 		flowers: [randomFlower(t, small)],
-		inflorescence: pattern ? randomInflorescence(t, pattern) : null
+		inflorescence: pattern ? { ...randomInflorescence(t, pattern), seed: t.int(1, 9999) } : null,
+		tree: null
 	};
 }
 
@@ -260,7 +311,7 @@ export function varyPlant(params: PlantParams, rng: Rng = Math.random): PlantPar
 		ruffle_amp: scale(p.ruffle_amp, 0.3),
 		color: shiftColor(p.color, shift)
 	});
-	const { inflorescence: inflo } = params;
+	const { inflorescence: inflo, tree } = params;
 	return {
 		flowers: params.flowers.map((f) => ({
 			...f,
@@ -283,11 +334,18 @@ export function varyPlant(params: PlantParams, rng: Rng = Math.random): PlantPar
 		})),
 		inflorescence: inflo && {
 			...inflo,
+			seed: int(1, 9999),
 			peduncle_length: scale(inflo.peduncle_length),
 			branch_count: Math.max(1, Math.round(scale(inflo.branch_count, 0.15))),
 			branch_length_bottom: scale(inflo.branch_length_bottom),
 			internode_bottom: scale(inflo.internode_bottom),
 			axis_bend: inflo.axis_bend + range(-0.04, 0.04)
+		},
+		tree: tree && {
+			...tree,
+			seed: int(1, 9999),
+			height: scale(tree.height),
+			crown_radius: scale(tree.crown_radius)
 		}
 	};
 }

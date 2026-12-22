@@ -95,11 +95,14 @@ floraison-core/            Geometry with no botany
   reconstruct.rs           2D stroke to 3D curve (paper §6.2)
 floraison-components/      One flower
   petal.rs tube.rs receptacle.rs stamen.rs pistil.rs
+  stack.rs                 Lays each petal over the inner ones
   diagram.rs               Whorl to organ transforms (paper §4)
   flower.rs                Assembly, age stages, level of detail
 floraison-inflorescence/   Many flowers
   params.rs                Parameters (paper figure 13)
   layout.rs                Structure only: stems, flower sites, leaves
+  spacing.rs               Flowers push each other apart
+  tree.rs                  Trees by space colonization
   assemble.rs              Layout to mesh
 floraison-wasm/            generate(json) and default_params()
 ```
@@ -143,6 +146,12 @@ For a region, organ *i* of *n* gets an equal share of the **area** between the i
 3. The cubic B-spline surface is sampled on a grid. Rows are denser at the tip.
 4. Ruffles and fringe move the sampled vertices, because their frequency is too high for the control net.
 
+### Petal overlap
+
+`stack.rs` adds the petals from the inside out. Around the flower center, a grid by azimuth and distance keeps the largest angle from the axis so far. A vertex below that angle turns outward around the center, so the petal keeps its length. Neighbor vertices follow smoothly.
+
+The petal bases, the tight heart of a rose, and stamens are not separated. Petals of two different flowers are not compared.
+
 ### Inflorescence
 
 `layout.rs` has one builder for all patterns. Racemose patterns differ only in stalk length. Cymes repeat one step with the child to parent ratios. When `sub` is set, each branch end starts a nested builder.
@@ -151,6 +160,20 @@ Each flower site has an age from 0 to 1. Racemose patterns open from the bottom 
 
 - **Several flower models**: the age range is split into equal parts, as in the paper.
 - **One model**: `FlowerParams::at_stage` interpolates between bud, open and wilted.
+
+Each stalk is integrated from its direction. It leaves along the axis, turns to its down angle, then sags. The sag grows with the length to width ratio, as for a loaded beam, but it is an approximation and not a physical simulation.
+
+`spacing.rs` treats each flower as a sphere on an elastic stalk. Relaxation steps separate the spheres, then the stalks bend to follow. It is off above 800 flowers.
+
+### Trees
+
+`tree.rs` implements space colonization: Runions, Lane and Prusinkiewicz, *Modeling Trees with a Space Colonization Algorithm*, 2007. It is not in the paper by Ijiri et al.
+
+1. Random attraction points fill the crown outline.
+2. Each branch node grows toward the points that are nearest to it. A point goes away when a branch reaches it.
+3. Weeping trees get shoots that hang from the branch ends.
+4. The branches are smoothed. The radius follows the pipe model: `r = twig × nᵖ` for a branch with *n* twigs, with *p* set by the trunk width.
+5. Flowers or inflorescences, and leaves, go on the young wood.
 
 Limits: 2 500 flowers, 3 nested levels, 7 cyme levels.
 

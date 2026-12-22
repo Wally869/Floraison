@@ -28,11 +28,12 @@ Welcome to Floraison, a procedural 3D flower generator based on botanical princi
 
 ## Interface
 
-### Preset, Random, Vary, Reset
+### Preset and plant buttons
 
-- **Preset**: 49 species. "(modified)" shows when you changed something.
-- **Random**: a new plant.
-- **Vary**: small changes, as between two plants of one species. Click again for more change.
+- **Preset**: 59 plants. The arrows below the plant, or the ← → keys, go to the next one. The camera keeps your angle and zoom. "(modified)" shows when you changed something.
+- **Invent a species** (key R): everything is random.
+- **Grow a sibling** (key V): small changes, as between two plants of one species. Click again for more change.
+- **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y): these include preset changes.
 - **Reset**: back to the last preset or random plant.
 
 ### Floral diagram
@@ -50,7 +51,7 @@ Each whorl has:
 - **Indefinite (∞)**: the count is what fits in the region
 - **Own shape** (petals and sepals): a shape for this whorl only. Use it for orchids, irises and pansies.
 
-**Irregularity** adds small random differences between organs.
+**Irregularity** adds small random differences between organs. **Petal shape** gives each petal its own form.
 
 ### Petals and sepals
 
@@ -83,6 +84,8 @@ Set the checkbox to put the flower on a plant.
 
 - **Age**: 0 = all buds, 1 = all open
 - **Down angle**: 0° = along the stem, 90° = horizontal
+- **Sag**: long and thin stalks bend down from their own weight. **Stem hardness** decreases it.
+- **Natural variation**: **Irregularity** changes angles, lengths and bends. **Room between flowers** makes flowers push each other apart.
 - **Tropism**: negative = flowers droop, positive = flowers go up
 - **Axis sketch**: draw the stem with one stroke. The generator adds depth.
 - **Leaves** and **Bracts**
@@ -99,6 +102,16 @@ With one model, buds are automatic. Click **+** to add a model. Each model gets 
 - **View**: shadows, wireframe, axes, colors and light
 
 ---
+
+### Tree
+
+Set the **Tree** checkbox to put the current flower on a tree. If **Inflorescence** is also set, each twig carries the complete inflorescence.
+
+- **Crown**: the outline that the branches fill
+- **Seed**: another tree with the same parameters
+- **Blossoms**, **Blossom size** and **Blossom direction** (-1 = hang, as wisteria)
+- **Branches**: height, bare trunk, number of trunks (more than one makes a shrub), density, gnarl, weeping
+- **Tree leaves** and **Fallen petals**
 
 ## Export
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { flower, inflorescence, leaves, petal, tube, type PlantParams } from './params';
+import { flower, inflorescence, leaves, petal, tree, tube, type PlantParams } from './params';
 import { presetParams, presets, type PresetId } from './presets';
 import { randomPlant, varyPlant } from './utils/random';
 import { default_params, generate, initSync } from './wasm/floraison';
@@ -39,7 +39,8 @@ describe('parameters', () => {
 	it('has the same defaults as Rust', () => {
 		const ours: PlantParams = {
 			flowers: [flower({ tube: tube() })],
-			inflorescence: inflorescence({ leaves: leaves(), bract: petal(), sub: inflorescence() })
+			inflorescence: inflorescence({ leaves: leaves(), bract: petal(), sub: inflorescence() }),
+			tree: tree()
 		};
 		expect(rounded(ours)).toEqual(rounded(JSON.parse(default_params())));
 	});
@@ -60,6 +61,13 @@ describe('random plants', () => {
 		for (let seed = 0; seed < 150; seed++) {
 			const { triangles, finite } = check(randomPlant(rng(seed)));
 			expect(finite && triangles > 100, `seed ${seed}`).toBe(true);
+		}
+	}, 40_000);
+
+	it('can put any preset on a tree', () => {
+		for (const id of ['rose', 'orchid', 'foxglove', 'astilbe'] as const) {
+			const { triangles, finite } = check({ ...presetParams(id), tree: tree() });
+			expect(finite && triangles < 1_500_000, `${id}: ${triangles}`).toBe(true);
 		}
 	});
 

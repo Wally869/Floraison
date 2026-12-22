@@ -9,15 +9,17 @@ Floraison is a web-based tool for generating botanically accurate 3D flowers usi
 ## Gallery
 
 <p align="center">
-  <img src="media/gallery.jpg" width="100%" alt="The 49 presets" />
+  <img src="media/gallery.jpg" width="100%" alt="The 59 presets" />
 </p>
 
 ## Features
 
-- **49 species**: single flowers, composite heads, bells, bilateral flowers and inflorescences
+- **59 plants**: single flowers, composite heads, bells, bilateral flowers, inflorescences, trees and shrubs
 - **Floral diagrams**: interactive editor for the whorls of petals, sepals, stamens and pistils
 - **Inflorescences**: raceme, spike, corymb, umbel, dichasium and drepanium, which can be nested
-- **Random and Vary**: new plants, or other individuals of the same species
+- **Trees and shrubs**: branches grow by space colonization (Runions et al. 2007) and can carry any flower
+- **Natural variation**: petals lie over each other, stalks sag, and flowers make room for their neighbors
+- **Invent a species / Grow a sibling**: random plants, or other individuals of the same species
 - **Purely procedural**: all geometry comes from parameters
 - **High-performance compute**: Rust core compiled to WebAssembly
 - **Interactive preview**: Real-time 3D visualization with Three.js

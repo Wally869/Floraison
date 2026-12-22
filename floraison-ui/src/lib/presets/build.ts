@@ -18,6 +18,7 @@ import {
 	type PistilParams,
 	type ReceptacleParams,
 	type StamenParams,
+	type TreeParams,
 	type TubeParams,
 	type Whorl
 } from '../params';
@@ -28,11 +29,18 @@ export interface Preset {
 	/** Botanical name. */
 	species: string;
 	/** Form used to group the presets in the UI. */
-	group: 'Single flowers' | 'Heads' | 'Bells and trumpets' | 'Bilateral flowers' | 'Inflorescences';
+	group:
+		| 'Single flowers'
+		| 'Heads'
+		| 'Bells and trumpets'
+		| 'Bilateral flowers'
+		| 'Inflorescences'
+		| 'Trees and shrubs';
 	flower: FlowerParams;
 	/** Flower models younger than `flower`, youngest first. */
 	younger?: FlowerParams[];
 	inflorescence?: InflorescenceParams;
+	tree?: TreeParams;
 }
 
 export const hex = (value: string): Color => hexToRgb(value);

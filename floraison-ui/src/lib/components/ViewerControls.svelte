@@ -27,7 +27,9 @@
 
 <div class="absolute top-4 right-4 z-20 flex flex-col items-end gap-2">
 	<div class="flex gap-2">
-		<button class={button} onclick={onframe}>Center</button>
+		<button class={button} onclick={onframe} title="Default view of the complete plant (key: C)"
+			>Center</button
+		>
 		<button class={button} onclick={onscreenshot} title="Square PNG, 2048 pixels">PNG</button>
 		<button class={button} onclick={onexport} title="3D model, binary glTF">GLB</button>
 		<button class={button} onclick={() => (open = !open)} aria-expanded={open}>View</button>

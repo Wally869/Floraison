@@ -77,8 +77,10 @@ pub struct InflorescenceParams {
 
     /// Radius of the main stem.
     pub stem_width: f32,
-    /// 1 = stalks ignore `tropism`.
+    /// 1 = stalks ignore `tropism` and `sag`.
     pub stem_hardness: f32,
+    /// How much thin and long stalks bend down from their own weight.
+    pub sag: f32,
     /// Stalks bend up toward light (+1) or down with gravity (-1).
     pub tropism: f32,
     pub stem_color: Vec3,
@@ -87,6 +89,12 @@ pub struct InflorescenceParams {
     /// Freehand axis in the XY plane, any scale. The depth is reconstructed as
     /// in the paper. Empty = use `axis_bend`.
     pub axis_stroke: Vec<Vec2>,
+
+    /// Random differences between branches, and bends in the stems, 0 to 1.
+    pub irregularity: f32,
+    /// 1 = flowers push each other apart until they do not overlap.
+    pub spacing: f32,
+    pub seed: u32,
 
     pub leaves: Option<LeafParams>,
     /// Bract below each branch.
@@ -121,10 +129,14 @@ impl Default for InflorescenceParams {
             wilting: 0.0,
             stem_width: 0.09,
             stem_hardness: 0.0,
+            sag: 0.4,
             tropism: 0.0,
             stem_color: Vec3::new(0.38, 0.55, 0.27),
             axis_bend: 0.0,
             axis_stroke: Vec::new(),
+            irregularity: 0.35,
+            spacing: 0.7,
+            seed: 1,
             leaves: None,
             bract: None,
             sub: None,

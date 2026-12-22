@@ -7,13 +7,14 @@
 		stamenFields,
 		tubeFields
 	} from '$lib/fields';
-	import { inflorescence, tube } from '$lib/params';
+	import { inflorescence, tree, tube } from '$lib/params';
 	import { presetGroups, presets, type PresetId } from '$lib/presets';
 	import { copy, plant } from '$lib/state.svelte';
 	import Fields from './Fields.svelte';
 	import FloralDiagram from './FloralDiagram.svelte';
 	import InflorescenceEditor from './InflorescenceEditor.svelte';
 	import Section from './Section.svelte';
+	import TreeEditor from './TreeEditor.svelte';
 	import WhorlList from './WhorlList.svelte';
 
 	let { open = false }: { open?: boolean } = $props();
@@ -48,7 +49,7 @@
 			onchange={(e) => plant.load(e.currentTarget.value as PresetId)}
 		>
 			{#if plant.source === 'random'}
-				<option value="random">Random</option>
+				<option value="random">Invented species</option>
 			{/if}
 			{#each presetGroups as [group, items] (group)}
 				<optgroup label={group}>
@@ -63,18 +64,29 @@
 		{#if plant.source !== 'random'}<i>{presets[plant.source].species}</i>{/if}
 		{#if plant.modified}(modified){/if}
 	</p>
-	<div class="my-2 flex gap-2">
-		<button class={button} onclick={() => plant.randomize()} title="New random plant">
-			Random
+	<div class="my-2 grid grid-cols-2 gap-2">
+		<button class={button} onclick={() => plant.randomize()} title="Key: R">
+			<span class="block font-semibold">Invent a species</span>
+			<span class="block text-[11px] text-gray-500">All random</span>
 		</button>
+		<button class={button} onclick={() => plant.vary()} title="Key: V">
+			<span class="block font-semibold">Grow a sibling</span>
+			<span class="block text-[11px] text-gray-500">Same species</span>
+		</button>
+	</div>
+	<div class="my-2 flex gap-2">
+		<button class={button} onclick={() => plant.undo()} disabled={!plant.canUndo} title="Ctrl+Z"
+			>Undo</button
+		>
+		<button class={button} onclick={() => plant.redo()} disabled={!plant.canRedo} title="Ctrl+Y"
+			>Redo</button
+		>
 		<button
 			class={button}
-			onclick={() => plant.vary()}
-			title="Small random changes: another individual of the same species"
+			onclick={() => plant.reset()}
+			disabled={!plant.modified}
+			title="Remove all changes since the preset was loaded">Reset</button
 		>
-			Vary
-		</button>
-		<button class={button} onclick={() => plant.reset()} disabled={!plant.modified}>Reset</button>
 	</div>
 
 	{#if plant.params.inflorescence || flowers.length > 1}
@@ -157,6 +169,19 @@
 	>
 		{#if plant.params.inflorescence}
 			<InflorescenceEditor params={plant.params.inflorescence} />
+		{/if}
+	</Section>
+	<Section
+		title="Tree"
+		open
+		enabled={plant.params.tree !== null}
+		ontoggle={(on) => {
+			plant.params.tree = on ? tree() : null;
+			plant.revision += 1;
+		}}
+	>
+		{#if plant.params.tree}
+			<TreeEditor params={plant.params.tree} />
 		{/if}
 	</Section>
 </aside>
