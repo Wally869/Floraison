@@ -2,6 +2,7 @@
 	import {
 		ageFields,
 		leafFields,
+		naturalFields,
 		patternFields,
 		patternNames,
 		petalFields,
@@ -30,6 +31,9 @@
 {/if}
 <Fields target={params} fields={patternFields[params.pattern]} />
 
+<Section title="Natural variation">
+	<Fields target={params} fields={naturalFields} />
+</Section>
 <Section title="Stem">
 	<Fields target={params} fields={stemFields} />
 	<AxisSketch bind:stroke={params.axis_stroke} />

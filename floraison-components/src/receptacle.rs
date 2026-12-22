@@ -72,7 +72,18 @@ impl ReceptacleParams {
 pub fn generate(params: &ReceptacleParams) -> Mesh {
     let mut points = params.profile().points().to_vec();
     points.reverse();
-    Mesh::revolve(&points, params.segments.clamp(6, 64) as usize, params.color)
+    let segments = params.segments.clamp(4, 64) as usize;
+    if segments < 10 {
+        // The rows follow the detail too.
+        let step = if segments < 6 { 5 } else { 3 };
+        let last = points.len() - 1;
+        let mut i = 0;
+        points.retain(|_| {
+            i += 1;
+            (i - 1) % step == 0 || i - 1 == last
+        });
+    }
+    Mesh::revolve(&points, segments, params.color)
 }
 
 #[cfg(test)]

@@ -1,11 +1,21 @@
 /** Application state. */
 
 import type { PlantParams } from './params';
-import { presetParams, type PresetId } from './presets';
+import { presetIds, presetParams, type PresetId } from './presets';
 import { randomPlant, varyPlant } from './utils/random';
 
 /** Plain copy of a part of the state. The type of `$state.snapshot` loses tuples. */
 export const copy = <T>(value: T): T => $state.snapshot(value) as T;
+
+const HISTORY_LIMIT = 60;
+/** Changes that follow each other faster than this are one undo step. */
+const MERGE_MS = 600;
+
+interface Snapshot {
+	json: string;
+	source: PresetId | 'random';
+	original: string;
+}
 
 class PlantState {
 	/** The generator input. The UI edits it in place. */
@@ -17,15 +27,30 @@ class PlantState {
 	private original = $state(JSON.stringify(presetParams('lily')));
 	modified = $derived(JSON.stringify(this.params) !== this.original);
 
+	private past: Snapshot[] = $state.raw([]);
+	private future: Snapshot[] = $state.raw([]);
+	private current: Snapshot | null = null;
+	private lastChange = 0;
+	canUndo = $derived(this.past.length > 0);
+	canRedo = $derived(this.future.length > 0);
+
 	private replace(params: PlantParams, source: PresetId | 'random') {
 		this.params = params;
 		this.source = source;
 		this.original = JSON.stringify(params);
 		this.revision += 1;
+		this.lastChange = 0;
 	}
 
 	load(id: PresetId) {
 		this.replace(presetParams(id), id);
+	}
+
+	/** Load the next (+1) or the previous (-1) preset. */
+	step(direction: 1 | -1) {
+		const index = presetIds.indexOf(this.source as PresetId);
+		const from = index < 0 && direction < 0 ? 0 : index;
+		this.load(presetIds[(from + direction + presetIds.length) % presetIds.length]);
 	}
 
 	randomize() {
@@ -35,11 +60,50 @@ class PlantState {
 	/** Another individual of the same species. */
 	vary() {
 		this.params = varyPlant(copy(this.params));
+		this.lastChange = 0;
 	}
 
 	/** Undo all changes since the last load. */
 	reset() {
 		this.params = JSON.parse(this.original);
+		this.lastChange = 0;
+	}
+
+	/** Put the current state in the history. Call it after each change. */
+	record(json: string) {
+		if (json === this.current?.json) return;
+		const now = performance.now();
+		if (this.current && now - this.lastChange > MERGE_MS) {
+			this.past = [...this.past, this.current].slice(-HISTORY_LIMIT);
+		}
+		this.future = [];
+		this.lastChange = now;
+		this.current = { json, source: this.source, original: this.original };
+	}
+
+	private restore(snapshot: Snapshot) {
+		this.current = snapshot;
+		this.params = JSON.parse(snapshot.json);
+		if (this.original !== snapshot.original) this.revision += 1;
+		this.source = snapshot.source;
+		this.original = snapshot.original;
+		this.lastChange = 0;
+	}
+
+	undo() {
+		const last = this.past.at(-1);
+		if (!last || !this.current) return;
+		this.past = this.past.slice(0, -1);
+		this.future = [...this.future, this.current];
+		this.restore(last);
+	}
+
+	redo() {
+		const next = this.future.at(-1);
+		if (!next || !this.current) return;
+		this.future = this.future.slice(0, -1);
+		this.past = [...this.past, this.current];
+		this.restore(next);
 	}
 }
 

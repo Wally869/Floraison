@@ -1,8 +1,8 @@
 //! WebAssembly bindings of the flower generator.
 
-use floraison_components::{flower, FlowerParams, PetalParams, TubeParams};
-use floraison_core::{Frame, Mesh, Vec3};
-use floraison_inflorescence::{assemble, InflorescenceParams, LeafParams};
+use floraison_components::{FlowerParams, PetalParams, TubeParams};
+use floraison_core::{Mesh, Vec3};
+use floraison_inflorescence::{assemble, InflorescenceParams, LeafParams, TreeParams};
 use js_sys::{Float32Array, Uint32Array};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -20,21 +20,21 @@ pub struct PlantParams {
     /// Without it, the output is one flower with no stem.
     #[serde(default)]
     pub inflorescence: Option<InflorescenceParams>,
+    /// A tree that carries the flowers or the inflorescences.
+    #[serde(default)]
+    pub tree: Option<TreeParams>,
 }
 
 impl PlantParams {
     pub fn generate(&self) -> Result<Mesh, String> {
-        let open = self.flowers.last().ok_or("no flower model")?;
-        Ok(match &self.inflorescence {
-            Some(params) => assemble(params, &self.flowers),
-            None => {
-                // The same orientation as at the end of a stem.
-                let up = Frame::facing(Vec3::ZERO, Vec3::Y).matrix(1.0);
-                let mut mesh = Mesh::default();
-                mesh.append_transformed(&flower::generate(open), &up);
-                mesh
-            }
-        })
+        if self.flowers.is_empty() {
+            return Err("no flower model".into());
+        }
+        Ok(assemble(
+            self.inflorescence.as_ref(),
+            self.tree.as_ref(),
+            &self.flowers,
+        ))
     }
 }
 
@@ -60,6 +60,7 @@ pub fn default_params() -> String {
             sub: Some(Box::default()),
             ..Default::default()
         }),
+        tree: Some(TreeParams::default()),
     };
     serde_json::to_string(&params).expect("defaults are serializable")
 }

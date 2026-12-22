@@ -6,8 +6,9 @@
 //! the u direction and [`Bend`] is the stroke in the v direction. `tip_curl`
 //! is a local stroke near the tip.
 
+use crate::stack::Sheet;
 use floraison_core::bspline::Surface;
-use floraison_core::{bent_spine, lerp, smoothstep, Bend, Mesh, Polyline, Vec3};
+use floraison_core::{bent_spine, lerp, noise, smoothstep, Bend, Mesh, Polyline, Vec3};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
@@ -114,6 +115,30 @@ impl PetalParams {
         }
     }
 
+    /// The same petal with small random differences. `amount` is 0 to 1.
+    pub fn varied(&self, amount: f32, seed: u32) -> Self {
+        let mut p = self.clone();
+        if amount <= 0.0 {
+            return p;
+        }
+        let vary = |index: u32, range: f32| noise(seed, index) * range * amount;
+        p.width *= 1.0 + vary(1, 0.2);
+        p.widest = (p.widest + vary(2, 0.08)).clamp(0.05, 0.95);
+        p.curl += vary(3, 0.12);
+        p.tip_curl += vary(4, 0.22);
+        p.lateral_curve += vary(5, 0.1);
+        p.twist += vary(6, 22.0);
+        // Even a flat petal is a little wavy.
+        if p.ruffle_amp <= 0.0 {
+            p.ruffle_freq = 1.6;
+        }
+        p.ruffle_freq *= 1.0 + vary(7, 0.35);
+        p.ruffle_amp += 0.035 * amount * p.width;
+        let light = 1.0 + vary(8, 0.14);
+        p.color = (p.color * light).min(Vec3::ONE);
+        p
+    }
+
     /// Outline width at `t` in `[0, 1]` along the vein.
     fn width_at(&self, t: f32) -> f32 {
         let widest = self.widest.clamp(0.05, 0.95);
@@ -191,9 +216,15 @@ impl PetalParams {
 
 /// Generate a petal that grows from the origin along +Y and faces +Z.
 pub fn generate(params: &PetalParams) -> Mesh {
+    generate_sheet(params, 0).mesh()
+}
+
+/// Vertex grid of a petal. `seed` sets the phase of its waves.
+pub(crate) fn generate_sheet(params: &PetalParams, seed: u32) -> Sheet {
     let rows = params.resolution.clamp(3, 64) as usize;
     // An even count keeps a vertex on the vein.
     let cols = (rows / 2 + 1).next_multiple_of(2);
+    let offset = PI * noise(seed, 0);
     let surface = Surface {
         control: params.control_net(),
         nu: COLS,
@@ -212,8 +243,11 @@ pub fn generate(params: &PetalParams) -> Mesh {
             let s = 2.0 * (i % stride) as f32 / cols as f32 - 1.0;
             let t = row_position((i / stride) as f32 / rows as f32);
             // Opposite phase on the two edges. The tip wave runs across it.
-            let phase = params.ruffle_freq * TAU * (t + 0.35 * s * t);
+            let phase = params.ruffle_freq * TAU * (t + 0.35 * s * t) + offset;
             let weight = s.abs().powi(2).max(params.tip_width * t.powi(4)) * smoothstep(t * 2.0);
+            // No wave where the outline closes to a point.
+            let open = smoothstep(params.width_at(t) / (0.3 * params.width).max(1e-3));
+            let weight = weight * open;
             *point += flat.normals[i] * (phase.sin() * params.ruffle_amp * weight);
         }
     }
@@ -226,11 +260,19 @@ pub fn generate(params: &PetalParams) -> Mesh {
         }
     }
 
-    Mesh::from_grid(cols, rows, false, |c, r| {
-        let s = 2.0 * c as f32 / cols as f32 - 1.0;
-        let t = row_position(r as f32 / rows as f32);
-        (points[r * stride + c], params.color_at(s, t))
-    })
+    let colors = (0..points.len())
+        .map(|i| {
+            let s = 2.0 * (i % stride) as f32 / cols as f32 - 1.0;
+            let t = row_position((i / stride) as f32 / rows as f32);
+            params.color_at(s, t)
+        })
+        .collect();
+    Sheet {
+        points,
+        colors,
+        cols,
+        rows,
+    }
 }
 
 #[cfg(test)]

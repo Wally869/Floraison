@@ -110,6 +110,7 @@ export interface Jitter {
 	position: number;
 	angle: number;
 	size: number;
+	shape: number;
 	seed: number;
 }
 
@@ -175,19 +176,50 @@ export interface InflorescenceParams {
 	wilting: number;
 	stem_width: number;
 	stem_hardness: number;
+	sag: number;
 	tropism: number;
 	stem_color: Color;
 	axis_bend: number;
 	axis_stroke: [number, number][];
+	irregularity: number;
+	spacing: number;
+	seed: number;
 	leaves: LeafParams | null;
 	bract: PetalParams | null;
 	sub: InflorescenceParams | null;
+}
+
+export type Crown = 'Round' | 'Umbrella' | 'Cone' | 'Column' | 'Vase';
+
+export interface TreeParams {
+	crown: Crown;
+	height: number;
+	trunk: number;
+	crown_radius: number;
+	stems: number;
+	density: number;
+	gnarl: number;
+	tropism: number;
+	weeping: number;
+	trunk_width: number;
+	twig_width: number;
+	bark_color: Color;
+	blossoms: number;
+	blossom_size: number;
+	blossom_tropism: number;
+	bloom: number;
+	leaf_count: number;
+	leaf: PetalParams;
+	fallen_petals: number;
+	seed: number;
 }
 
 export interface PlantParams {
 	/** Flower models in ascending order of age. The last one is fully open. */
 	flowers: FlowerParams[];
 	inflorescence: InflorescenceParams | null;
+	/** A tree that carries the flowers or the inflorescences. */
+	tree: TreeParams | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -309,9 +341,10 @@ export const whorl = (p: Partial<Whorl> = {}): Whorl => ({
 });
 
 export const jitter = (p: Partial<Jitter> = {}): Jitter => ({
-	position: 0,
-	angle: 0,
-	size: 0,
+	position: 0.01,
+	angle: 4,
+	size: 0.06,
+	shape: 0.4,
 	seed: 42,
 	...p
 });
@@ -365,13 +398,55 @@ export const inflorescence = (p: Partial<InflorescenceParams> = {}): Inflorescen
 	wilting: 0,
 	stem_width: 0.09,
 	stem_hardness: 0,
+	sag: 0.4,
 	tropism: 0,
 	stem_color: [0.38, 0.55, 0.27],
 	axis_bend: 0,
 	axis_stroke: [],
+	irregularity: 0.35,
+	spacing: 0.7,
+	seed: 1,
 	leaves: null,
 	bract: null,
 	sub: null,
+	...p
+});
+
+export const tree = ({
+	leaf,
+	...p
+}: Partial<Omit<TreeParams, 'leaf'>> & { leaf?: Partial<PetalParams> } = {}): TreeParams => ({
+	crown: 'Round',
+	height: 24,
+	trunk: 0.25,
+	crown_radius: 9,
+	stems: 1,
+	density: 700,
+	gnarl: 0.35,
+	tropism: 0.1,
+	weeping: 0,
+	trunk_width: 0.75,
+	twig_width: 0.05,
+	bark_color: [0.33, 0.25, 0.21],
+	blossoms: 450,
+	blossom_size: 0.4,
+	blossom_tropism: 0,
+	bloom: 0.85,
+	leaf_count: 500,
+	leaf: petal({
+		length: 1.3,
+		width: 0.6,
+		base_width: 0.12,
+		widest: 0.45,
+		tip_sharpness: 0.8,
+		curl: -0.12,
+		crease: 0.3,
+		resolution: 4,
+		color: [0.36, 0.55, 0.24],
+		...leaf
+	}),
+	fallen_petals: 120,
+	seed: 1,
 	...p
 });
 

@@ -4,9 +4,10 @@ use crate::diagram::{FloralDiagram, Whorl};
 use crate::petal::{self, PetalParams};
 use crate::pistil::{self, PistilParams};
 use crate::receptacle::{self, ReceptacleParams};
+use crate::stack::{Sheet, Stack};
 use crate::stamen::{self, StamenParams};
 use crate::tube::{self, TubeParams};
-use floraison_core::{lerp, Mat4, Mesh, Profile, Vec3};
+use floraison_core::{lerp, noise, Mat4, Mesh, Profile, Vec3};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -86,20 +87,73 @@ pub fn generate(params: &FlowerParams) -> Mesh {
             place(&mut mesh, whorl, footprint, &organ);
         }
     }
-    for (whorls, shared) in [
-        (&diagram.petal_whorls, &params.petal),
-        (&diagram.sepal_whorls, &params.sepal),
-    ] {
-        for whorl in whorls {
-            let shape = whorl.shape.as_ref().unwrap_or(shared);
-            place(&mut mesh, whorl, shape.base_width, &petal::generate(shape));
-        }
-    }
+    petals(&mut mesh, params, &profile);
     if let Some(t) = &params.tube {
         let y = Profile::at(&profile, t.radius).y;
         mesh.append_transformed(&tube::generate(t), &Mat4::from_translation(Vec3::Y * y));
     }
     mesh
+}
+
+/// Petals and sepals. Each one gets its own shape and lies over the ones that
+/// are nearer to the flower center.
+fn petals(mesh: &mut Mesh, params: &FlowerParams, profile: &Profile) {
+    struct Organ {
+        sheet: Sheet,
+        order: f32,
+        base: Vec3,
+    }
+    let diagram = &params.diagram;
+    let jitter = &diagram.jitter;
+    let mut organs = Vec::new();
+    let mut seed = jitter.seed.wrapping_mul(0x9E37_79B9);
+    let groups = [
+        (0.0, &diagram.petal_whorls, &params.petal),
+        // Sepals are outside of the petals, whatever their radius.
+        (1.0, &diagram.sepal_whorls, &params.sepal),
+    ];
+    for (group, whorls, shared) in groups {
+        for (index, whorl) in whorls.iter().enumerate() {
+            let shape = whorl.shape.as_ref().unwrap_or(shared);
+            let salt = 100 * (1 + group as u32) + index as u32;
+            let placements = whorl.placements(profile, shape.base_width, jitter, salt);
+            let count = placements.len().max(2) - 1;
+            let inner = whorl.inner_radius.unwrap_or(whorl.radius);
+            for (i, matrix) in placements.iter().enumerate() {
+                seed = seed.wrapping_add(1);
+                let shape = shape.varied(jitter.shape, seed);
+                let mut sheet = petal::generate_sheet(&shape, seed);
+                for p in &mut sheet.points {
+                    *p = matrix.transform_point3(*p);
+                }
+                let base = matrix.transform_point3(Vec3::ZERO);
+                organs.push(Organ {
+                    sheet,
+                    // In a ring, which petal is on top is random.
+                    order: 2.0 * group
+                        + lerp(inner, whorl.radius, i as f32 / count as f32)
+                        + 0.002 * noise(seed, 9),
+                    base,
+                });
+            }
+        }
+    }
+    if organs.is_empty() {
+        return;
+    }
+    let height = organs.iter().map(|o| o.base.y).sum::<f32>() / organs.len() as f32;
+    let center = Vec3::Y * height;
+    let reach = organs
+        .iter()
+        .flat_map(|o| &o.sheet.points)
+        .map(|p| p.distance(center))
+        .fold(0.0, f32::max);
+    let mut stack = Stack::new(center, reach);
+    organs.sort_by(|a, b| a.order.total_cmp(&b.order));
+    for organ in &mut organs {
+        stack.add(&mut organ.sheet);
+        mesh.append(&organ.sheet.mesh());
+    }
 }
 
 impl FlowerParams {
@@ -135,9 +189,9 @@ impl FlowerParams {
             p.for_each_shape(|s| {
                 s.length *= lerp(0.45, 1.0, o);
                 s.width *= lerp(0.6, 1.0, o);
-                s.curl = lerp(0.3, s.curl, o);
+                s.curl = lerp(0.18, s.curl, o);
                 s.tip_curl *= o;
-                s.cup = lerp(0.35, s.cup, o);
+                s.cup = lerp(0.3, s.cup, o);
                 s.lateral_curve *= o;
                 s.ruffle_amp *= o;
                 s.twist *= o;
@@ -199,11 +253,21 @@ impl FlowerParams {
         let mut p = self.clone();
         let scale = |n: &mut u32, min: u32| *n = ((*n as f32 * detail).round() as u32).max(min);
         p.for_each_shape(|s| scale(&mut s.resolution, 3));
-        scale(&mut p.receptacle.segments, 6);
+        scale(&mut p.receptacle.segments, 4);
         scale(&mut p.stamen.segments, 3);
         scale(&mut p.pistil.segments, 4);
+        if detail < 0.35 {
+            // Too small to count.
+            if detail < 0.3 {
+                p.diagram.pistil_whorls.clear();
+            }
+            let most = if detail < 0.3 { 3 } else { 5 };
+            for whorl in &mut p.diagram.stamen_whorls {
+                whorl.count = whorl.count.min(most);
+            }
+        }
         if let Some(t) = &mut p.tube {
-            scale(&mut t.resolution, 5);
+            scale(&mut t.resolution, 4);
         }
         p
     }
@@ -212,6 +276,7 @@ impl FlowerParams {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diagram::Jitter;
 
     fn spread(params: &FlowerParams) -> f32 {
         let mesh = generate(params);
@@ -234,6 +299,7 @@ mod tests {
         // The first version drew sepals with the petal mesh.
         let color = Vec3::new(0.1, 0.2, 0.3);
         let mut params = FlowerParams::default();
+        params.diagram.jitter = Jitter::NONE;
         params.sepal.color = color;
         assert!(!generate(&params).colors.contains(&color));
         params.diagram.sepal_whorls.push(Whorl::default());
@@ -253,7 +319,8 @@ mod tests {
 
     #[test]
     fn stages_open_gradually() {
-        let params = FlowerParams::default();
+        let mut params = FlowerParams::default();
+        params.diagram.jitter = Jitter::NONE;
         let sizes: Vec<f32> = (0..=4)
             .map(|i| spread(&params.at_stage(i as f32 / 4.0, 0.0)))
             .collect();

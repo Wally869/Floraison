@@ -1,68 +1,149 @@
 //! Layout to mesh.
 
-use crate::{layout, InflorescenceParams};
+use crate::layout::{Blade, Layout, Stem};
+use crate::spacing::Bloom;
+use crate::tree::{fallen_petals, layout_tree};
+use crate::{layout, InflorescenceParams, TreeParams};
 use floraison_components::{flower, petal, FlowerParams, PetalParams};
-use floraison_core::{lerp, smoothstep, Mesh};
+use floraison_core::{lerp, noise, smoothstep, Frame, Mesh, Vec3};
 use std::collections::HashMap;
 
 /// Steps between a closed bud and an open flower, and up to full wilting.
 const OPEN_STEPS: f32 = 6.0;
 const WILT_STEPS: f32 = 3.0;
+/// Variants of the same flower or leaf, so that no two neighbors are equal.
+const VARIANTS: u32 = 4;
 
 /// Generate the complete plant.
+///
+/// With `tree`, each blossom on the tree is one flower, or one `inflorescence`.
 ///
 /// `stages` holds flower models in ascending order of age, as in the paper:
 /// each one gets an equal share of the age range. With only one model, it is
 /// the open flower and the younger stages come from [`FlowerParams::at_stage`].
-pub fn assemble(params: &InflorescenceParams, stages: &[FlowerParams]) -> Mesh {
-    assert!(!stages.is_empty(), "at least one flower model is necessary");
-    let layout = layout(params);
-    let mut mesh = Mesh::default();
+pub fn assemble(
+    inflorescence: Option<&InflorescenceParams>,
+    tree: Option<&TreeParams>,
+    stages: &[FlowerParams],
+) -> Mesh {
+    let open = stages.last().expect("at least one flower model");
+    let mut layout = match (tree, inflorescence) {
+        (Some(tree), _) => layout_tree(tree, inflorescence),
+        (None, Some(params)) => layout(params, Some(measure(open))),
+        (None, None) => {
+            // The same orientation as at the end of a stem.
+            let up = Frame::facing(Vec3::ZERO, Vec3::Y).matrix(1.0);
+            let mut mesh = Mesh::default();
+            mesh.append_transformed(&flower::generate(open), &up);
+            return mesh;
+        }
+    };
+    if let Some(tree) = tree {
+        // The petal that a flower drops can be specific to its whorl.
+        let whorl = open.diagram.petal_whorls.last();
+        let petal = whorl.and_then(|w| w.shape.as_ref()).unwrap_or(&open.petal);
+        layout.foliage.extend(fallen_petals(tree, petal));
+    }
+    let (distribution, wilting) = match (tree, inflorescence) {
+        (Some(tree), _) => (tree.bloom, 0.0),
+        (None, Some(params)) => (params.age_distribution, params.wilting),
+        (None, None) => (1.0, 0.0),
+    };
 
     // Fewer triangles per flower when there are many flowers.
-    let detail = (40.0 / layout.sites.len() as f32).powf(0.4).clamp(0.3, 1.0);
-    let segments = if detail < 0.6 { 5 } else { 8 };
+    let count = layout.sites.len().max(1) as f32;
+    // On a tree they are also far from the camera.
+    let (full, least) = if tree.is_some() {
+        (28.0, 0.18)
+    } else {
+        (40.0, 0.3)
+    };
+    let detail = (full / count).powf(0.4).clamp(least, 1.0);
+    let variants = match count as u32 {
+        // Each flower is different.
+        0..=12 => 12,
+        _ => VARIANTS,
+    };
 
-    for stem in &layout.stems {
-        mesh.append(&Mesh::tube(
-            &stem.frames,
-            segments,
-            params.stem_color,
-            |t| lerp(stem.radius.0, stem.radius.1, t),
-        ));
-    }
+    let mut mesh = Mesh::default();
+    stems(&mut mesh, &layout);
+    foliage(&mut mesh, &layout.foliage);
 
-    let mut shapes: HashMap<*const PetalParams, Mesh> = HashMap::new();
-    for (shape, matrix) in &layout.foliage {
-        let organ = shapes
-            .entry(*shape)
-            .or_insert_with(|| petal::generate(shape));
-        mesh.append_transformed(organ, matrix);
-    }
-
-    let mut flowers: HashMap<(usize, u32, u32), Mesh> = HashMap::new();
-    for site in &layout.sites {
-        let (age, wilt) = distribute(site.age, params.age_distribution, params.wilting);
+    let mut flowers: HashMap<(usize, u32, u32, u32), Mesh> = HashMap::new();
+    for (i, site) in layout.sites.iter().enumerate() {
+        let (age, wilt) = distribute(site.age, distribution, wilting);
+        let variant = i as u32 % variants;
         let key = if stages.len() > 1 {
             let index = (age * stages.len() as f32) as usize;
-            (index.min(stages.len() - 1), 0, 0)
+            (index.min(stages.len() - 1), 0, 0, variant)
         } else {
             let openness = smoothstep(age / 0.6);
             let wilt = (wilt * WILT_STEPS).round() as u32;
-            (0, (openness * OPEN_STEPS).round() as u32, wilt)
+            (0, (openness * OPEN_STEPS).round() as u32, wilt, variant)
         };
         let flower = flowers.entry(key).or_insert_with(|| {
-            let model = stages[key.0].with_detail(detail);
-            if stages.len() > 1 {
-                flower::generate(&model)
-            } else {
+            let mut model = stages[key.0].with_detail(detail);
+            model.diagram.jitter.seed = model.diagram.jitter.seed.wrapping_add(variant);
+            if stages.len() == 1 {
                 let (open, wilt) = (key.1 as f32 / OPEN_STEPS, key.2 as f32 / WILT_STEPS);
-                flower::generate(&model.at_stage(open, wilt))
+                model = model.at_stage(open, wilt);
             }
+            flower::generate(&model)
         });
         mesh.append_transformed(flower, &site.frame.matrix(site.scale));
     }
     mesh
+}
+
+fn stems(mesh: &mut Mesh, layout: &Layout) {
+    let widest = |s: &Stem| s.radii.iter().copied().fold(0.0, f32::max);
+    let thickest = layout.stems.iter().map(widest).fold(1e-6, f32::max);
+    let many = layout.stems.len() > 300;
+    for stem in &layout.stems {
+        let segments = match widest(stem) / thickest {
+            r if r > 0.4 => 10,
+            r if r > 0.1 || !many => 6,
+            _ => 3,
+        };
+        let last = stem.radii.len() - 1;
+        mesh.append(&Mesh::tube(&stem.frames, segments, stem.color, |t| {
+            stem.radii[(t * last as f32).round() as usize]
+        }));
+    }
+}
+
+fn foliage(mesh: &mut Mesh, blades: &[Blade]) {
+    let mut shapes: HashMap<(*const PetalParams, u32), Mesh> = HashMap::new();
+    for blade in blades {
+        let variant = blade.variant % VARIANTS;
+        let key = (std::ptr::from_ref(blade.shape), variant);
+        let organ = shapes.entry(key).or_insert_with(|| {
+            let mut shape = blade.shape.varied(0.7, variant + 1);
+            shape.curl += 0.12 * noise(variant, 77);
+            if blades.len() > 400 {
+                shape.resolution = shape.resolution.min(4);
+            }
+            petal::generate(&shape)
+        });
+        mesh.append_transformed(organ, &blade.matrix);
+    }
+}
+
+/// Bounding sphere of an open flower, from a rough model.
+fn measure(flower: &FlowerParams) -> Bloom {
+    let mesh = flower::generate(&flower.with_detail(0.3));
+    let (mut low, mut high, mut radius) = (0.0f32, 0.0f32, 0.0f32);
+    for p in &mesh.positions {
+        low = low.min(p.y);
+        high = high.max(p.y);
+        radius = radius.max(p.x.hypot(p.z));
+    }
+    let half = 0.5 * (high - low);
+    Bloom {
+        height: 0.5 * (high + low),
+        // Flat flowers can stand closer than their diameter.
+        radius: lerp(half.min(radius), half.max(radius), 0.6),
+    }
 }
 
 /// Shift the natural age by the user control. Returns `(age, wilt)`.
@@ -80,7 +161,7 @@ fn distribute(age: f32, distribution: f32, wilting: f32) -> (f32, f32) {
 mod tests {
     use super::*;
     use crate::{LeafParams, Pattern};
-    use floraison_core::Vec3;
+    use floraison_components::diagram::Jitter;
 
     #[test]
     fn age_distribution_end_points() {
@@ -96,10 +177,11 @@ mod tests {
         let stage = |color| {
             let mut f = FlowerParams::default();
             f.petal.color = color;
+            f.diagram.jitter = Jitter::NONE;
             f
         };
         let params = InflorescenceParams::default();
-        let mesh = assemble(&params, &[stage(young), stage(old)]);
+        let mesh = assemble(Some(&params), None, &[stage(young), stage(old)]);
         let mean_height = |color: Vec3| {
             let ys: Vec<f32> = mesh
                 .positions
@@ -135,10 +217,29 @@ mod tests {
                 bract: Some(PetalParams::sepal()),
                 ..Default::default()
             };
-            let mesh = assemble(&params, &[FlowerParams::default()]);
+            let mesh = assemble(Some(&params), None, &[FlowerParams::default()]);
             assert!(mesh.triangle_count() > 0, "{pattern:?}");
             assert!(mesh.positions.iter().all(|p| p.is_finite()), "{pattern:?}");
         }
+    }
+
+    #[test]
+    fn a_tree_carries_flowers_or_inflorescences() {
+        let tree = TreeParams {
+            density: 150,
+            blossoms: 60,
+            ..Default::default()
+        };
+        let umbel = InflorescenceParams {
+            pattern: Pattern::Umbel,
+            branch_count: 3,
+            ..Default::default()
+        };
+        let flowers = [FlowerParams::default()];
+        let single = assemble(None, Some(&tree), &flowers);
+        let umbels = assemble(Some(&umbel), Some(&tree), &flowers);
+        assert!(umbels.triangle_count() > single.triangle_count());
+        assert!(umbels.positions.iter().all(|p| p.is_finite()));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import PresetStepper from '$lib/components/PresetStepper.svelte';
 	import ParameterPanel from '$lib/components/ParameterPanel.svelte';
 	import ViewerControls from '$lib/components/ViewerControls.svelte';
 	import { plant, viewerSettings } from '$lib/state.svelte';
@@ -38,6 +39,7 @@
 
 	$effect(() => {
 		const json = JSON.stringify(plant.params);
+		untrack(() => plant.record(json));
 		const reframe = plant.revision !== framedRevision;
 		if (!generator) return;
 		framedRevision = plant.revision;
@@ -45,6 +47,27 @@
 	});
 
 	$effect(() => viewer?.applySettings($state.snapshot(viewerSettings)));
+
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') panelOpen = false;
+		const target = e.target as HTMLElement;
+		// These controls use the same keys.
+		if (target.closest('input, select, textarea')) return;
+		const command = e.ctrlKey || e.metaKey;
+		const key = e.key.toLowerCase();
+		if (command && key === 'z') {
+			if (e.shiftKey) plant.redo();
+			else plant.undo();
+		} else if (command && key === 'y') plant.redo();
+		else if (command || e.altKey) return;
+		else if (key === 'arrowright') plant.step(1);
+		else if (key === 'arrowleft') plant.step(-1);
+		else if (key === 'r') plant.randomize();
+		else if (key === 'v') plant.vary();
+		else if (key === 'c') viewer?.frame();
+		else return;
+		e.preventDefault();
+	}
 
 	async function save(make: () => Promise<Blob> | undefined, extension: string) {
 		try {
@@ -61,7 +84,7 @@
 	<meta name="description" content="Procedural flowers from floral diagrams and inflorescences" />
 </svelte:head>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (panelOpen = false)} />
+<svelte:window {onkeydown} />
 
 <main class="flex h-dvh w-screen overflow-hidden">
 	<button
@@ -79,6 +102,7 @@
 			onscreenshot={() => save(() => viewer?.screenshot(), 'png')}
 			onexport={() => save(() => viewer?.glb(), 'glb')}
 		/>
+		<PresetStepper />
 		<p class="pointer-events-none absolute right-4 bottom-3 text-xs text-white/70" role="status">
 			{busy ? 'Generating…' : stats}
 		</p>
