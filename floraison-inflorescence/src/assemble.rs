@@ -52,8 +52,13 @@ pub fn assemble(
 
     // Fewer triangles per flower when there are many flowers.
     let count = layout.sites.len().max(1) as f32;
-    let least = if tree.is_some() { 0.18 } else { 0.3 };
-    let detail = (40.0 / count).powf(0.4).clamp(least, 1.0);
+    // On a tree they are also far from the camera.
+    let (full, least) = if tree.is_some() {
+        (28.0, 0.18)
+    } else {
+        (40.0, 0.3)
+    };
+    let detail = (full / count).powf(0.4).clamp(least, 1.0);
     let variants = match count as u32 {
         // Each flower is different.
         0..=12 => 12,

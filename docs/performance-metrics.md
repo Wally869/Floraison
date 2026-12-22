@@ -16,10 +16,10 @@ Best of 7 runs for each preset. WASM in Node 22 on a cloud container, not optimi
 | Queen Anne's lace | 115 555 | 69.3 |
 | Yarrow | 163 340 | 60.8 |
 | Astilbe | 242 038 | 51.1 |
-| Rose bush (slowest) | 295 646 | 130.0 |
+| Rose bush (slowest) | 270 347 | 141.0 |
 | Wisteria tree | 289 813 | 62.5 |
-| Weeping cherry (most triangles) | 451 868 | 79.4 |
-| Cherry tree | 383 108 | 74.1 |
+| Weeping cherry (most triangles) | 385 468 | 58.4 |
+| Cherry tree | 340 808 | 63.4 |
 
 These times are with the release profile (`opt-level = 'z'`). Petal overlap and different petals for each flower make generation slower than before: up to 12 flower variants are generated for each plant.
 
