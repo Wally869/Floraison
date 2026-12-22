@@ -1,45 +1,66 @@
-//! Floraison Core
+//! Floraison core: the math and mesh primitives shared by all generators.
 //!
-//! Core mathematical and geometric primitives for procedural flower generation.
-//! This crate provides the foundational building blocks used by higher-level
-//! flower component generators.
+//! Conventions used by every crate:
+//! - World space is Y-up.
+//! - An organ (petal, stamen, leaf, flower, ...) grows along its local **+Y**.
+//!   Its upper / inner (adaxial) side faces local **+Z**.
 
-// Re-export glam types for convenience
-pub use glam::{Mat3, Mat4, Quat, Vec2, Vec3, Vec4};
+pub use glam::{Mat4, Quat, Vec2, Vec3};
 
-pub mod math {
-    //! Mathematical utilities for flower generation
+pub mod bspline;
+pub mod curve;
+pub mod mesh;
+pub mod profile;
+pub mod reconstruct;
 
-    /// Vector and matrix utilities
-    pub mod vector;
+pub use curve::{bent_spine, Bend, Frame, Polyline};
+pub use mesh::Mesh;
+pub use profile::Profile;
 
-    /// Phyllotaxis (spiral arrangements) calculations
-    pub mod phyllotaxis;
+/// Golden angle in radians, the limit of the Fibonacci divergence angles.
+pub const GOLDEN_ANGLE: f32 = 2.399_963_2;
 
-    /// Bézier curve evaluation
-    pub mod bezier;
-
-    /// B-spline curves and surfaces
-    pub mod bspline;
-
-    /// 3D curve utilities (Catmull-Rom splines, etc.)
-    pub mod curves;
+/// Linear interpolation between two scalars.
+#[inline]
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
 }
 
-pub mod geometry {
-    //! Geometric primitives and mesh generation
+/// Hermite step from 0 to 1, with `t` clamped to `[0, 1]`.
+#[inline]
+pub fn smoothstep(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
 
-    /// Mesh data structures
-    pub mod mesh;
+/// Deterministic hash of `(seed, index)` to a float in `[-1, 1)`.
+///
+/// SplitMix64. The result is the same on native and on wasm32.
+pub fn noise(seed: u32, index: u32) -> f32 {
+    let mut z = (((seed as u64) << 32) | index as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    (z >> 40) as f32 / (1u64 << 23) as f32 - 1.0
+}
 
-    /// Surface of revolution generator
-    pub mod surface_revolution;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    /// Sweep surface generator (extrude profile along curve)
-    pub mod sweep;
+    #[test]
+    fn noise_is_deterministic_and_bounded() {
+        for i in 0..1000 {
+            let n = noise(42, i);
+            assert!((-1.0..1.0).contains(&n));
+            assert_eq!(n, noise(42, i));
+        }
+        assert_ne!(noise(1, 0), noise(2, 0));
+    }
 
-    pub mod tessellation {
-        //! Mesh tessellation and subdivision
-        // Will be implemented as needed
+    #[test]
+    fn noise_is_centered() {
+        let mean = (0..10_000).map(|i| noise(7, i)).sum::<f32>() / 10_000.0;
+        assert!(mean.abs() < 0.03, "mean = {mean}");
     }
 }

@@ -9,19 +9,16 @@ Floraison is a web-based tool for generating botanically accurate 3D flowers usi
 ## Gallery
 
 <p align="center">
-  <img src="media/floraison_custom_2025-10-03T11-23-53.png" width="45%" alt="Purple clustered inflorescence" />
-  <img src="media/floraison_custom_2025-10-06T13-07-39.png" width="45%" alt="Pink flower with spiral inflorescence" />
-</p>
-
-<p align="center">
-  <img src="media/floraison_custom_2025-10-06T13-08-21.png" width="45%" alt="White flower with delicate petals" />
-  <img src="media/floraison_custom_2025-10-06T13-08-46.png" width="45%" alt="Orange flower with curved petals" />
+  <img src="media/gallery.jpg" width="100%" alt="The 49 presets" />
 </p>
 
 ## Features
 
-- **Botanically structured**: Uses floral diagrams (pistil, stamen, petal, sepal arrangements) and inflorescence patterns (raceme, umbel, dichasium, etc.)
-- **Purely procedural**: No manual mesh editing—all geometry generated from parameters
+- **49 species**: single flowers, composite heads, bells, bilateral flowers and inflorescences
+- **Floral diagrams**: interactive editor for the whorls of petals, sepals, stamens and pistils
+- **Inflorescences**: raceme, spike, corymb, umbel, dichasium and drepanium, which can be nested
+- **Random and Vary**: new plants, or other individuals of the same species
+- **Purely procedural**: all geometry comes from parameters
 - **High-performance compute**: Rust core compiled to WebAssembly
 - **Interactive preview**: Real-time 3D visualization with Three.js
 - **glTF export**: Industry-standard format for use in other tools
@@ -50,8 +47,8 @@ Floraison is a web-based tool for generating botanically accurate 3D flowers usi
 
 ```bash
 # Clone the repository
-git clone https://github.com/anthropics/floraison
-cd floraison
+git clone https://github.com/Wally869/Floraison
+cd Floraison
 
 # Install dependencies
 npm run setup
@@ -103,6 +100,7 @@ npm run clean            # Remove build artifacts
 floraison/
 ├── floraison-core/          # Core math & geometry (Rust)
 ├── floraison-components/    # Flower component generators (Rust)
+├── floraison-inflorescence/ # Branching patterns and plant assembly (Rust)
 ├── floraison-wasm/          # WASM bindings (Rust)
 ├── floraison-ui/            # Web UI (SvelteKit + TailwindCSS)
 │   └── src/lib/wasm/        # Generated WASM output
@@ -123,8 +121,9 @@ floraison/
 ## Documentation
 
 - [User Guide](docs/USER_GUIDE.md) - Complete user manual with parameter reference and tips
+- [Audit and paper comparison](docs/AUDIT.md) - What follows the paper, and what does not
 - [Technical Overview](docs/TECHNICAL_OVERVIEW.md) - Architecture and implementation details
-- [Implementation Roadmap](docs/ROADMAP.md) - Development plan and progress
+- [Implementation Roadmap](docs/ROADMAP.md) - Original development plan (historical)
 
 ## Reference
 

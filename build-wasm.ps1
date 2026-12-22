@@ -11,8 +11,7 @@ try {
     wasm-pack build `
         --target web `
         --out-dir ../floraison-ui/src/lib/wasm `
-        --out-name floraison `
-        --no-typescript
+        --out-name floraison
 
     Write-Host "✅ WASM build complete! Output: floraison-ui/src/lib/wasm/" -ForegroundColor Green
     Write-Host ""

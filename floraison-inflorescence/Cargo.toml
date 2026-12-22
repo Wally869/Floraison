@@ -7,18 +7,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-# Math and geometry
-glam = { workspace = true }
-
-# Internal dependencies
 floraison-core = { workspace = true }
-
-# Serialization (optional, for WASM)
-serde = { workspace = true, optional = true }
-
-[features]
-default = []
-serde = ["dep:serde", "glam/serde", "floraison-core/serde"]
+floraison-components = { workspace = true }
+serde = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }

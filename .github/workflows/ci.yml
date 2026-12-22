@@ -120,6 +120,14 @@ jobs:
         working-directory: floraison-ui
         run: npm ci
 
+      - name: Lint and type check UI
+        working-directory: floraison-ui
+        run: npm run lint && npm run check
+
+      - name: Test UI
+        working-directory: floraison-ui
+        run: npm test
+
       - name: Build UI
         working-directory: floraison-ui
         run: npm run build

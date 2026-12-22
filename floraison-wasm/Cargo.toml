@@ -10,21 +10,16 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [package.metadata.wasm-pack.profile.release]
-wasm-opt = ["-O", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]
+wasm-opt = ["-O3", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]
 
 [dependencies]
-floraison-core = { workspace = true, features = ["serde"] }
-floraison-components = { workspace = true, features = ["serde"] }
-floraison-inflorescence = { workspace = true, features = ["serde"] }
+floraison-core = { workspace = true }
+floraison-components = { workspace = true }
+floraison-inflorescence = { workspace = true }
 
-wasm-bindgen = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-serde-wasm-bindgen = { workspace = true }
+bytemuck = { workspace = true }
 console_error_panic_hook = { workspace = true }
 js-sys = { workspace = true }
-web-sys = { workspace = true }
-
-# RNG for jitter/randomness
-rand = { version = "0.8", features = ["small_rng"] }
-getrandom = { version = "0.2", features = ["js"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+wasm-bindgen = { workspace = true }
