@@ -5,7 +5,7 @@ use crate::spacing::Bloom;
 use crate::tree::{fallen_petals, layout_tree};
 use crate::{layout, InflorescenceParams, TreeParams};
 use floraison_components::{flower, petal, FlowerParams, PetalParams};
-use floraison_core::{lerp, noise, smoothstep, Frame, Mesh, Vec3};
+use floraison_core::{lerp, noise, smoothstep, Frame, Mesh, Polyline, Vec3};
 use std::collections::HashMap;
 
 /// Steps between a closed bud and an open flower, and up to full wilting.
@@ -27,7 +27,7 @@ pub fn assemble(
     stages: &[FlowerParams],
 ) -> Mesh {
     let open = stages.last().expect("at least one flower model");
-    let mut layout = match (tree, inflorescence) {
+    let layout = match (tree, inflorescence) {
         (Some(tree), _) => layout_tree(tree, inflorescence),
         (None, Some(params)) => layout(params, Some(measure(open))),
         (None, None) => {
@@ -38,12 +38,6 @@ pub fn assemble(
             return mesh;
         }
     };
-    if let Some(tree) = tree {
-        // The petal that a flower drops can be specific to its whorl.
-        let whorl = open.diagram.petal_whorls.last();
-        let petal = whorl.and_then(|w| w.shape.as_ref()).unwrap_or(&open.petal);
-        layout.foliage.extend(fallen_petals(tree, petal));
-    }
     let (distribution, wilting) = match (tree, inflorescence) {
         (Some(tree), _) => (tree.bloom, 0.0),
         (None, Some(params)) => (params.age_distribution, params.wilting),
@@ -67,7 +61,6 @@ pub fn assemble(
 
     let mut mesh = Mesh::default();
     stems(&mut mesh, &layout);
-    foliage(&mut mesh, &layout.foliage);
 
     let mut flowers: HashMap<(usize, u32, u32, u32), Mesh> = HashMap::new();
     for (i, site) in layout.sites.iter().enumerate() {
@@ -92,7 +85,54 @@ pub fn assemble(
         });
         mesh.append_transformed(flower, &site.frame.matrix(site.scale));
     }
+
+    // The stem starts at height 0. When flowers hang lower than that, the
+    // ground is lower too, and the stem must reach it.
+    let lowest = mesh.positions.iter().map(|p| p.y).fold(0.0, f32::min);
+    let ground = if tree.is_some() { 0.0 } else { lowest };
+    if ground < 0.0 {
+        root(&mut mesh, &layout.stems[0], ground);
+    }
+    foliage(&mut mesh, &layout.foliage, layout.foliage.len() > 400);
+    if let Some(tree) = tree {
+        // The petal that a flower drops can be specific to its whorl.
+        let whorl = open.diagram.petal_whorls.last();
+        let petal = whorl.and_then(|w| w.shape.as_ref()).unwrap_or(&open.petal);
+        litter(&mut mesh, &fallen_petals(tree, petal));
+    }
+    // Leaves and long chains of flowers lie on the ground, not in it.
+    for p in &mut mesh.positions {
+        p.y = p.y.max(ground);
+    }
     mesh
+}
+
+/// Extend `stem` straight down to the height `ground`.
+fn root(mesh: &mut Mesh, stem: &Stem, ground: f32) {
+    let top = stem.frames[0].position;
+    let line = Polyline::from_points(&[Vec3::new(top.x, ground, top.z), top]);
+    let radius = stem.radii[0];
+    mesh.append(&Mesh::tube(line.frames(), 10, stem.color, |_| radius));
+}
+
+/// Fallen petals. Each one touches the ground and is flatter than on the flower.
+fn litter(mesh: &mut Mesh, petals: &[Blade]) {
+    const FLATTEN: f32 = 0.35;
+    let start = mesh.vertex_count();
+    foliage(mesh, petals, true);
+    let stride = (mesh.vertex_count() - start) / petals.len().max(1);
+    if stride == 0 {
+        return;
+    }
+    for petal in mesh.positions[start..].chunks_mut(stride) {
+        let low = petal.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        for p in petal {
+            p.y = (p.y - low) * FLATTEN;
+        }
+    }
+    for n in &mut mesh.normals[start..] {
+        *n = Vec3::new(n.x * FLATTEN, n.y, n.z * FLATTEN).normalize_or(Vec3::Y);
+    }
 }
 
 fn stems(mesh: &mut Mesh, layout: &Layout) {
@@ -112,7 +152,7 @@ fn stems(mesh: &mut Mesh, layout: &Layout) {
     }
 }
 
-fn foliage(mesh: &mut Mesh, blades: &[Blade]) {
+fn foliage(mesh: &mut Mesh, blades: &[Blade], coarse: bool) {
     let mut shapes: HashMap<(*const PetalParams, u32), Mesh> = HashMap::new();
     for blade in blades {
         let variant = blade.variant % VARIANTS;
@@ -120,7 +160,7 @@ fn foliage(mesh: &mut Mesh, blades: &[Blade]) {
         let organ = shapes.entry(key).or_insert_with(|| {
             let mut shape = blade.shape.varied(0.7, variant + 1);
             shape.curl += 0.12 * noise(variant, 77);
-            if blades.len() > 400 {
+            if coarse {
                 shape.resolution = shape.resolution.min(4);
             }
             petal::generate(&shape)
@@ -220,6 +260,56 @@ mod tests {
             let mesh = assemble(Some(&params), None, &[FlowerParams::default()]);
             assert!(mesh.triangle_count() > 0, "{pattern:?}");
             assert!(mesh.positions.iter().all(|p| p.is_finite()), "{pattern:?}");
+        }
+    }
+
+    #[test]
+    fn plants_stand_on_the_ground() {
+        let flowers = [FlowerParams::default()];
+        let low = |mesh: &Mesh| mesh.positions.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        // The flowers hang far below the start of the stem.
+        let color = Vec3::new(0.9, 0.1, 0.33);
+        let drooping = InflorescenceParams {
+            peduncle_length: 0.5,
+            branch_length_bottom: 6.0,
+            angle_bottom: 120.0,
+            stem_color: color,
+            ..Default::default()
+        };
+        let mesh = assemble(Some(&drooping), None, &flowers);
+        assert!(low(&mesh) < -1.0);
+        let stem = mesh.positions.iter().zip(&mesh.colors);
+        let base = stem
+            .filter(|(p, c)| **c == color && p.x.hypot(p.z) < 0.2)
+            .map(|(p, _)| p.y)
+            .fold(f32::MAX, f32::min);
+        assert_eq!(base, low(&mesh));
+
+        let petal = Vec3::new(0.2, 0.9, 0.77);
+        let mut flower = FlowerParams::default();
+        flower.petal.color = petal;
+        flower.diagram.jitter = Jitter::NONE;
+        let tree = TreeParams {
+            density: 100,
+            blossoms: 0,
+            leaf_count: 0,
+            fallen_petals: 50,
+            stems: 3,
+            ..Default::default()
+        };
+        let with = assemble(None, Some(&tree), &[flower.clone()]);
+        let bare = TreeParams {
+            fallen_petals: 0,
+            ..tree
+        };
+        let trunk = assemble(None, Some(&bare), &[flower]);
+        assert_eq!(low(&trunk), 0.0);
+        let litter = &with.positions[trunk.vertex_count()..];
+        for petal in litter.chunks(litter.len() / 50) {
+            let low = petal.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+            let high = petal.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+            assert_eq!(low, 0.0);
+            assert!(high < 0.4, "{high}");
         }
     }
 
