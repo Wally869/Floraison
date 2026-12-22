@@ -10,7 +10,7 @@ Welcome to Floraison, a procedural 3D flower generator based on botanical princi
    ```bash
    npm run dev
    ```
-   Open `http://localhost:5174` in your browser
+   Open `http://localhost:5173` in your browser
 
 2. **Select a preset**
    - Open the parameter panel (click hamburger menu on mobile)
@@ -18,422 +18,105 @@ Welcome to Floraison, a procedural 3D flower generator based on botanical princi
    - The flower generates automatically
 
 3. **Adjust parameters**
-   - Expand sections: Floral Diagram, Receptacle, Pistil, Stamen, Petal
-   - Move sliders to change values
-   - Changes regenerate the flower after 300ms debounce
+   - Drag the organs in the floral diagram, or open a section and move its sliders
+   - The model changes immediately
 
 4. **Export your model**
-   - Click the three-dots button (top right)
-   - Click "Export GLB"
-   - File downloads as `floraison_[preset]_[timestamp].glb`
-   - Import into Blender, Unity, Unreal, etc.
+   - Click **GLB** (3D model) or **PNG** (image) at the top right
 
 ---
 
-## Interface Overview
+## Interface
 
-### Parameter Panel (Left Side / Mobile Drawer)
+### Preset, Random, Vary, Reset
 
-**Preset Dropdown**
-- Select from 11 pre-made flowers
-- "Custom" appears when you modify a preset
+- **Preset**: 49 species. "(modified)" shows when you changed something.
+- **Random**: a new plant.
+- **Vary**: small changes, as between two plants of one species. Click again for more change.
+- **Reset**: back to the last preset or random plant.
 
-**Inflorescence Toggle**
-- Enable for multi-flower clusters (raceme, umbel, etc.)
-- Disable for single flowers
+### Floral diagram
 
-**Floral Diagram Section**
-- Controls the structural arrangement of flower parts
-- Whorls: Rings of components (pistils, stamens, petals, sepals)
-- Each whorl has:
-  - **Count**: Number of components
-  - **Radius**: Distance from center (0-2)
-  - **Height**: Vertical position on receptacle (0-1)
-  - **Pattern**: EvenlySpaced or GoldenSpiral
-  - **Rotation Offset**: Angular offset in radians
-  - **Tilt Angle**: Outward spread angle in radians
+The center is the top of the receptacle. The outer circle is its base. Drag an organ outward or inward to change the radius of its whorl, or around to rotate it.
 
-**Component Sections**
-- **Receptacle**: Base structure parameters
-- **Pistil**: Central reproductive structure
-- **Stamen**: Filament + anther (male parts)
-- **Petal**: Main colorful parts
-- **Sepal**: Outer protective parts (usually green)
+Each whorl has:
 
-**Inflorescence Section** (when enabled)
-- **Pattern**: Raceme, Spike, Umbel, Corymb, Dichasium, Drepanium, CompoundRaceme, CompoundUmbel
-- **Axis Length**: Main stem height
-- **Branch Count**: Number of flowers
-- **Angles**: Branch drooping angles (top/bottom)
-- **Branch Lengths**: Pedicel lengths (top/bottom)
-- **Rotation Angle**: Angular spacing (137.5° = golden angle)
-- **Flower Size**: Size variation (top/bottom)
-- **Recursion Depth**: Nesting level (recursive patterns only)
-- **Branch Ratio**: Sub-branch scale (recursive patterns only)
+- **Count**
+- **Radius**: 0 = top, 1 = base of the receptacle
+- **Tilt**: 0° = upright, 90° = horizontal, more = drooping
+- **Rotation** and **Scale**
+- **Arrangement**: evenly spaced, golden spiral, or a fixed step
+- **Fill a region**: spreads the organs between an inner and an outer radius, each with its tilt and scale. Use it for double flowers and disc florets.
+- **Indefinite (∞)**: the count is what fits in the region
+- **Own shape** (petals and sepals): a shape for this whorl only. Use it for orchids, irises and pansies.
 
-### 3D Viewer (Right Side)
+**Irregularity** adds small random differences between organs.
 
-**Controls**
-- **Rotate**: Click and drag (or touch and drag on mobile)
-- **Zoom**: Scroll wheel (or pinch on mobile)
-- **Pan**: Right-click drag (or two-finger drag on mobile)
+### Petals and sepals
 
-**Indicators**
-- Blue "Generating..." banner appears during regeneration
-- Red error banner appears if generation fails
+- **Widest point**: 0 = base, 1 = tip
+- **Tip sharpness**: 0 = rounded, 1 = pointed
+- **Tip width**: opens the tip. **Notch** and **Fringe** need it.
+- **Curl**: + = toward the flower axis (tulip), - = away from it (lily). 1 = half a turn. **Tip curl** acts at the tip only.
+- **Cup**: cross-section curve. 1 = closed tube.
+- **Crease**: fold along the vein
+- **Ruffle waves** and **Ruffle height**
+- Colors for the petal, its base, its edge and its vein
 
-### Viewer Controls (Top Right)
+### Fused petals (tube)
 
-Click the three-dots button to open settings panel:
+Bells, trumpets, and the crown of a daffodil. You can use it with free petals.
 
-- **Show Axes**: Toggle XYZ axis visualization
-- **Wireframe**: Show mesh edges
-- **Enable Shadows**: Toggle realistic shadows (auto-disabled on mobile)
-- **Background**: Color picker for background
-- **Exposure**: Tone mapping exposure (0.5-2.0)
-- **Ambient Intensity**: Overall ambient light (0-2)
-- **Sky Color**: Hemisphere light sky color
-- **Ground Color**: Hemisphere light ground color
-- **Directional Intensity**: Main light intensity (0-3)
-- **Directional Color**: Main light color
-- **Reset Camera**: Return to default view
-- **Export GLB**: Download 3D model
+### Inflorescence
 
----
+Set the checkbox to put the flower on a plant.
 
-## Parameter Reference
+| Pattern | Form | Example |
+| --- | --- | --- |
+| Solitary | One flower on a stem | Tulip |
+| Raceme | Stalked flowers along an axis | Foxglove |
+| Spike | Flowers with no stalk | Prairie blazing star |
+| Corymb | Flat top, stalks from different heights | Yarrow |
+| Umbel | All stalks from one point | Allium |
+| Dichasium | Flower with two branches below it, repeated | Clematis |
+| Drepanium | Flower with one branch below it, coiled | Forget-me-not |
 
-### Floral Diagram Parameters
+- **Age**: 0 = all buds, 1 = all open
+- **Down angle**: 0° = along the stem, 90° = horizontal
+- **Tropism**: negative = flowers droop, positive = flowers go up
+- **Axis sketch**: draw the stem with one stroke. The generator adds depth.
+- **Leaves** and **Bracts**
+- **Compound**: puts an inflorescence on each branch. An umbel of umbels gives Queen Anne's lace. A raceme of racemes gives astilbe.
 
-**Receptacle**
-- `Height`: Overall height (0.1-2.0)
-- `Radius`: Base size (0.1-1.0)
+### Flower models by age
 
-**Whorls** (Pistil, Stamen, Petal, Sepal)
-- `Count`: Number of components (1-50)
-- `Radius`: Distance from center (0-2)
-  - 0 = center (pistil)
-  - 0.5 = inner ring (stamens)
-  - 1.0 = outer ring (petals)
-  - 1.5 = outermost (sepals)
-- `Height`: Vertical position (0-1)
-  - 0 = base of receptacle
-  - 0.5 = middle
-  - 1.0 = top
-- `Pattern`:
-  - **EvenlySpaced**: Uniform angular distribution
-  - **GoldenSpiral**: Natural Fibonacci spiral (137.5°)
-- `Rotation Offset`: Angular offset in radians (0-6.28)
-- `Tilt Angle`: Outward/upward angle in radians (0-1.57)
-  - 0 = vertical (pointing up)
-  - 0.785 (π/4) = 45° spread
-  - 1.57 (π/2) = horizontal
+With one model, buds are automatic. Click **+** to add a model. Each model gets an equal part of the age range, youngest first. The lacecap hydrangea uses this for its small inner flowers and large outer flowers.
 
-### Component Parameters
+### Viewer
 
-**Receptacle**
-- `Height`: Overall height
-- `Base Radius`: Radius at bottom
-- `Bulge Radius`: Maximum radius
-- `Top Radius`: Radius at top
-- `Bulge Position`: Where bulge occurs (0-1)
-- `Segments`: Angular resolution (8-32)
-- `Profile Samples`: Vertical resolution (4-16)
-- `Color`: RGB (0-1 range)
-
-**Pistil**
-- `Length`: Overall length
-- `Base Radius`: Radius at base
-- `Tip Radius`: Radius at tip
-- `Stigma Radius`: Sphere at top
-- `Segments`: Angular resolution
-- `Color`: RGB
-
-**Stamen**
-- `Filament Length`: Thin stem length
-- `Filament Radius`: Stem thickness
-- `Anther Length`: Pollen sac length
-- `Anther Width/Height`: Pollen sac dimensions
-- `Segments`: Resolution
-- `Color`: RGB
-
-**Petal**
-- `Length`: Overall length (1-5)
-- `Width`: Overall width (0.5-3)
-- `Tip Sharpness`: How pointed the tip is (0-1)
-- `Base Width`: Width at attachment point (0.2-1)
-- `Curl`: Upward/downward curve (-1 to 1)
-  - Negative = cup shape (tulip)
-  - Positive = backward curl (lily)
-- `Twist`: Rotation along length (0-60 degrees)
-- `Ruffle Freq`: Wave frequency for edges (0-5)
-- `Ruffle Amp`: Wave amplitude (0-0.5)
-- `Resolution`: Mesh detail (8-32)
-- `Color`: RGB
-
-**Sepal**
-- Same parameters as Petal
-- Typically smaller and green
-
-### Inflorescence Parameters
-
-**Pattern Types**
-- **Raceme**: Stalked flowers along vertical axis (e.g., lily)
-- **Spike**: Sessile flowers along axis (e.g., lavender)
-- **Umbel**: Flowers radiating from single point (e.g., cherry, allium)
-- **Corymb**: Flat-topped cluster with varied pedicel lengths (e.g., hydrangea)
-- **Dichasium**: Y-shaped branching (recursive)
-- **Drepanium**: Spiral branching (recursive)
-- **CompoundRaceme**: Raceme of racemes (e.g., astilbe)
-- **CompoundUmbel**: Umbel of umbels
-
-**Common Parameters**
-- `Axis Length`: Main stem height (5-20)
-- `Branch Count`: Number of flowers (5-30)
-- `Angle Top/Bottom`: Branch drooping angle (0-90°)
-- `Branch Length Top/Bottom`: Pedicel length variation (0-3)
-- `Rotation Angle`: Angular spacing between branches
-  - 137.5° = golden angle (natural)
-  - 360°/count = even spacing
-- `Flower Size Top/Bottom`: Size scaling (0.3-1.0)
-
-**Recursive Parameters** (Dichasium, Drepanium, CompoundRaceme, CompoundUmbel)
-- `Recursion Depth`: Nesting levels (1-3)
-- `Branch Ratio`: Scale factor for sub-branches (0.5-0.8)
-- `Angle Divergence`: Branching angle variation
-
----
-
-## Preset Gallery
-
-### Single Flowers
-
-**Lily**
-- 6 elegant petals with gentle curl
-- White color
-- Horizontal spreading stamens
-- Classic symmetrical structure
-
-**Rose**
-- 24 layered petals
-- Ruffled edges
-- Red color
-- Dense, compact structure
-- 5 sepals
-
-**Daisy**
-- 21 ray petals in golden spiral
-- White petals
-- Flat disc-like receptacle
-- Many small stamens in center
-
-**Tulip**
-- 6 cup-shaped petals
-- Pink-red color
-- Negative curl creates cup
-- Simple, elegant form
-
-**Orchid**
-- 5 dramatic petals
-- Heavy twist (35°)
-- Purple-pink color
-- Ruffled edges
-- Exotic appearance
-
-### Inflorescences
-
-**Lily Raceme**
-- 8 lily flowers along vertical stem
-- Golden spiral arrangement
-- Stalked flowers (pedicels)
-- 12 units tall
-
-**Lavender Spike**
-- 24 small purple flowers
-- Dense, compact spike
-- Sessile flowers (no pedicels)
-- Tight spiral pattern
-- 15 units tall
-
-**Cherry Umbel**
-- 5 pale pink blossoms
-- Umbrella-like cluster
-- Equal pedicel lengths
-- Radiates from central point
-
-**Hydrangea Corymb**
-- 15 small blue flowers
-- Flat-topped appearance
-- Varied pedicel lengths
-- Golden spiral arrangement
-
-**Astilbe Plume**
-- Compound raceme (raceme of racemes)
-- Feathery appearance
-- Pink flowers
-- Recursion depth = 2
-- 10 units tall
-
-**Allium Umbel**
-- 30 small purple flowers
-- Dense spherical cluster
-- Equal radiating pedicels
-- Wide branch angles (70°)
+- **Rotate**: drag. **Zoom**: wheel or pinch. **Pan**: right-click drag or two fingers.
+- **Center**: shows the complete model
+- **View**: shadows, wireframe, axes, colors and light
 
 ---
 
 ## Export
 
-### Exporting Models
+- **GLB**: glTF 2.0 with positions, normals, UVs, vertex colors and one material
+- **PNG**: square image of the current view, 2048 × 2048
 
-1. Generate your desired flower or inflorescence
-2. Adjust camera angle and lighting (optional)
-3. Click three-dots button (top right)
-4. Click "Export GLB" button
-5. File downloads automatically
-
-### Export Format
-
-**File Format**: glTF 2.0 Binary (.glb)
-
-**Filename**: `floraison_[preset]_[timestamp].glb`
-- Example: `floraison_lily_2025-10-01T18-30-45.glb`
-
-**Contents**:
-- Geometry: positions, normals, UVs
-- Vertex colors (per-vertex RGB)
-- PBR materials (MeshPhysicalMaterial)
-  - Metalness: 0.0
-  - Roughness: 0.6
-  - Transmission: 0.0
-  - IOR: 1.4
-  - Sheen: 0.5
-  - Clearcoat: 0.3
+The file name is `floraison_[preset]_[time]`.
 
 **Compatible With**:
 - Blender (File → Import → glTF)
 - Unity (drag and drop)
-- Unreal Engine (import FBX after conversion)
+- Unreal Engine
 - Windows 3D Viewer
 - Any glTF 2.0 compatible software
 
 ---
 
-## Tips & Techniques
-
-### Creating Realistic Flowers
-
-1. **Start with a preset**
-   - Find the closest match to your target
-   - Modify from there rather than starting from scratch
-
-2. **Use natural patterns**
-   - GoldenSpiral pattern looks more organic than EvenlySpaced
-   - Golden angle (137.5°) for inflorescence rotation
-
-3. **Add organic variation**
-   - Slight curl (0.3-0.5) adds realism
-   - Small twist (5-15°) prevents artificial symmetry
-   - Ruffle for delicate flowers (roses, orchids)
-
-4. **Adjust tilt angles**
-   - 0 = vertical (iris, tulip)
-   - π/4 (0.785) = moderate spread (lily)
-   - π/2 (1.57) = horizontal (daisy)
-
-5. **Layer whorls**
-   - Multiple petal whorls at different radii create depth
-   - Vary colors slightly between layers
-
-### Performance Optimization
-
-**For Faster Generation**:
-- Lower `Resolution` parameter (petals: 12-16 instead of 20-24)
-- Reduce `Segments` on components (8-12 instead of 16)
-- Fewer `Branch Count` in inflorescences (8-12 instead of 20-30)
-- Lower `Recursion Depth` (1 instead of 2)
-
-**For Mobile Devices**:
-- Disable shadows (auto-disabled by default)
-- Use simpler presets (Lily, Tulip)
-- Avoid compound patterns (CompoundRaceme, CompoundUmbel)
-- Reduce branch count (<15)
-
-**Generation Time Targets**:
-- Single flower: <300ms
-- Simple inflorescence: <500ms
-- Complex inflorescence: <1000ms
-- Warning appears if >1000ms
-
-### Color Customization
-
-**RGB Format**: Values from 0.0 to 1.0
-
-**Common Colors**:
-- Pure white: `[1.0, 1.0, 1.0]`
-- Pure red: `[1.0, 0.0, 0.0]`
-- Pure green: `[0.0, 1.0, 0.0]`
-- Pure blue: `[0.0, 0.0, 1.0]`
-- Yellow: `[1.0, 1.0, 0.0]`
-- Purple: `[0.7, 0.4, 0.85]`
-- Pink: `[1.0, 0.8, 0.85]`
-- Orange: `[1.0, 0.6, 0.2]`
-
-**Natural Flower Colors**:
-- Lily white: `[1.0, 1.0, 1.0]`
-- Rose red: `[0.95, 0.2, 0.3]`
-- Tulip pink: `[0.95, 0.3, 0.4]`
-- Orchid purple: `[0.85, 0.4, 0.75]`
-- Daisy white: `[1.0, 1.0, 1.0]`
-
-**Greenery**:
-- Light green receptacle: `[0.9, 0.95, 0.9]`
-- Medium green: `[0.4, 0.65, 0.3]`
-- Dark green sepal: `[0.3, 0.6, 0.3]`
-
-**Stamens/Pistils**:
-- Yellow-green: `[0.95, 0.9, 0.3]`
-- Golden: `[0.95, 0.75, 0.2]`
-- Dark brown: `[0.3, 0.2, 0.15]`
-
-### Common Issues & Solutions
-
-**Flower looks too small**
-- ✅ Increase petal `Length` and `Width`
-- ✅ Increase component `Count` in whorls
-
-**Petals overlap or intersect**
-- ✅ Increase petal whorl `Radius` (move outward)
-- ✅ Decrease petal `Width`
-- ✅ Increase `Rotation Offset` to stagger whorls
-
-**Inflorescence looks flat/compressed**
-- ✅ Increase `Axis Length`
-- ✅ Increase `Branch Length`
-- ✅ Adjust `Angle` parameters (try 45-70°)
-
-**Generation is slow (>1s)**
-- ⚠️ Reduce petal `Resolution`
-- ⚠️ Reduce `Branch Count`
-- ⚠️ Lower `Recursion Depth`
-- ⚠️ Disable `Enable Shadows`
-
-**Flower looks artificial/symmetric**
-- ✅ Use `GoldenSpiral` pattern instead of `EvenlySpaced`
-- ✅ Add slight `Curl` (0.2-0.5)
-- ✅ Add slight `Twist` (5-15°)
-- ✅ Use `Rotation Offset` to break symmetry
-
-**Colors don't appear**
-- ⚠️ Check if WASM loaded correctly (console)
-- ⚠️ Rebuild WASM: `npm run build:wasm`
-- ⚠️ Clear browser cache and reload
-
-**Export fails**
-- ⚠️ Wait for "Generating..." to finish
-- ⚠️ Check browser console for errors
-- ⚠️ Try exporting a preset first
-- ⚠️ Ensure mesh was generated successfully
+Petals are single sheets. If one side is not visible in your tool, set the material to double-sided.
 
 ---
 
@@ -465,5 +148,5 @@ Click the three-dots button to open settings panel:
 ## Need Help?
 
 - Check the [Technical Overview](TECHNICAL_OVERVIEW.md) for architecture details
-- Review the [Roadmap](roadmap.md) for implementation progress
+- Review the [Roadmap](ROADMAP.md) for implementation progress
 - Open an issue on GitHub for bugs or feature requests

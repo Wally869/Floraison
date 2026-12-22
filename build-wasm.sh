@@ -13,8 +13,7 @@ cd floraison-wasm
 wasm-pack build \
   --target web \
   --out-dir ../floraison-ui/src/lib/wasm \
-  --out-name floraison \
-  --no-typescript
+  --out-name floraison
 
 # Go back to root
 cd ..

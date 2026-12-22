@@ -1,519 +1,276 @@
-//! Floral diagram and component arrangement
+//! Floral diagram: which organs a flower has and where they attach
+//! (paper section 4.1).
 //!
-//! The floral diagram defines the spatial arrangement pattern for flower components.
-//! It specifies how many of each component type to create and where to position them.
+//! The diagram is a polar plot of the receptacle. Radius 0 is the apex and
+//! radius 1 is the base rim, measured along the receptacle surface.
 
-#[cfg(feature = "serde")]
+use crate::petal::PetalParams;
+use floraison_core::curve::attach;
+use floraison_core::{lerp, noise, Frame, Mat4, Profile, Vec3, GOLDEN_ANGLE};
 use serde::{Deserialize, Serialize};
+use std::f32::consts::{PI, TAU};
 
-/// Arrangement pattern for components in a whorl (concentric ring)
-///
-/// Defines how components are distributed around a circle.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-pub enum ArrangementPattern {
-    /// Components evenly distributed around the circle
-    /// Angle between components = 360° / count
+/// Upper limit for the "indefinite" fill.
+const MAX_FILL: u32 = 1200;
+
+/// Angular arrangement of the organs of a whorl.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Arrangement {
+    /// Radial symmetry.
     EvenlySpaced,
-
-    /// Components arranged in a spiral pattern using golden angle
-    /// Creates natural-looking phyllotaxis (leaf arrangement)
+    /// Golden angle between successive organs.
     GoldenSpiral,
-
-    /// Components arranged with specified angular offset between each
-    /// Useful for creating alternating patterns
+    /// Fixed angle between successive organs, in radians.
     CustomOffset(f32),
 }
 
-/// Definition of a component whorl (concentric ring of components)
+/// A group of equal organs.
 ///
-/// A whorl represents a ring of similar components at a specific radius
-/// from the flower center.
-///
-/// # Example
-/// ```
-/// use floraison_components::diagram::{ComponentWhorl, ArrangementPattern};
-///
-/// // Create a whorl of 6 petals at radius 1.0
-/// let petal_whorl = ComponentWhorl {
-///     count: 6,
-///     radius: 1.0,
-///     height: 0.5,
-///     pattern: ArrangementPattern::EvenlySpaced,
-///     rotation_offset: 0.0,
-///     tilt_angle: 0.0,
-/// };
-/// ```
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-pub struct ComponentWhorl {
-    /// Number of components in this whorl
-    pub count: usize,
-
-    /// Radial distance from flower center
+/// The `inner_*` fields describe the innermost organ. Between it and the
+/// outermost one, values change linearly. Without them the whorl is a ring.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Whorl {
+    pub count: u32,
+    /// Ignore `count` and fill the region with as many organs as fit, as the
+    /// "indefinite" box of the paper does.
+    pub indefinite: bool,
+    /// Attachment radius on the diagram, 0 to 1.
     pub radius: f32,
-
-    /// Vertical height (Y coordinate) where components attach
-    pub height: f32,
-
-    /// Angular arrangement pattern
-    pub pattern: ArrangementPattern,
-
-    /// Initial rotation offset in radians
-    /// Allows rotating the entire whorl
+    pub inner_radius: Option<f32>,
+    pub pattern: Arrangement,
+    /// Angle of the first organ, in radians.
     pub rotation_offset: f32,
-
-    /// Tilt angle in radians for component orientation
-    ///
-    /// Controls how components are tilted relative to the receptacle surface normal:
-    /// - `0.0` = upright (parallel to central pistil axis)
-    /// - `PI/4` = 45° tilt
-    /// - `PI/2` = horizontal (spreading perpendicular to pistil)
-    ///
-    /// Primarily used for stamens and pistils to control their spread.
-    /// Petals and sepals typically use 0.0 (perpendicular to surface).
-    #[cfg_attr(feature = "serde", serde(default))]
+    /// Angle of attachment, in radians. 0 = upright, PI/2 = horizontal.
     pub tilt_angle: f32,
+    pub inner_tilt: Option<f32>,
+    pub scale: f32,
+    pub inner_scale: Option<f32>,
+    /// Geometry for this whorl only. The paper lets the user associate any
+    /// geometry with any element. Petals and sepals only.
+    pub shape: Option<PetalParams>,
 }
 
-impl ComponentWhorl {
-    /// Calculate the angular positions for all components in this whorl
-    ///
-    /// Returns a vector of angles in radians, one for each component.
-    pub fn calculate_angles(&self) -> Vec<f32> {
-        let mut angles = Vec::with_capacity(self.count);
-
-        match self.pattern {
-            ArrangementPattern::EvenlySpaced => {
-                let angle_step = std::f32::consts::TAU / self.count as f32;
-                for i in 0..self.count {
-                    angles.push(self.rotation_offset + i as f32 * angle_step);
-                }
-            }
-            ArrangementPattern::GoldenSpiral => {
-                // Golden angle ≈ 137.5° in radians
-                const GOLDEN_ANGLE: f32 = 2.399963; // (3 - sqrt(5)) * π
-                for i in 0..self.count {
-                    angles.push(self.rotation_offset + i as f32 * GOLDEN_ANGLE);
-                }
-            }
-            ArrangementPattern::CustomOffset(offset) => {
-                for i in 0..self.count {
-                    angles.push(self.rotation_offset + i as f32 * offset);
-                }
-            }
+impl Default for Whorl {
+    fn default() -> Self {
+        Self {
+            count: 5,
+            indefinite: false,
+            radius: 0.5,
+            inner_radius: None,
+            pattern: Arrangement::EvenlySpaced,
+            rotation_offset: 0.0,
+            tilt_angle: 0.0,
+            inner_tilt: None,
+            scale: 1.0,
+            inner_scale: None,
+            shape: None,
         }
-
-        angles
     }
 }
 
-/// Complete floral diagram defining all component arrangements
-///
-/// This structure specifies the complete spatial arrangement for a flower,
-/// including receptacle parameters and whorls for each component type.
-///
-/// # Example
-/// ```
-/// use floraison_components::diagram::FloralDiagram;
-///
-/// // Create a simple lily-like flower
-/// let diagram = FloralDiagram::lily();
-/// assert_eq!(diagram.petal_whorls.len(), 1);
-/// assert_eq!(diagram.petal_whorls[0].count, 6);
-/// ```
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+/// Random variation of the organ placement.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Jitter {
+    /// Offset along the receptacle, in diagram radius units.
+    pub position: f32,
+    /// Azimuth and tilt variation, in degrees.
+    pub angle: f32,
+    /// Relative size variation.
+    pub size: f32,
+    pub seed: u32,
+}
+
+impl Default for Jitter {
+    fn default() -> Self {
+        Self {
+            position: 0.0,
+            angle: 0.0,
+            size: 0.0,
+            seed: 42,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct FloralDiagram {
-    /// Height of the receptacle (flower base)
-    pub receptacle_height: f32,
-
-    /// Radius of the receptacle at its base
-    pub receptacle_radius: f32,
-
-    /// Whorl(s) of petals (usually 1 whorl, but can have multiple)
-    pub petal_whorls: Vec<ComponentWhorl>,
-
-    /// Whorl(s) of stamens (male reproductive structures)
-    pub stamen_whorls: Vec<ComponentWhorl>,
-
-    /// Whorl(s) of pistils (female reproductive structures)
-    /// Usually just one pistil at the center, but some flowers have multiple
-    pub pistil_whorls: Vec<ComponentWhorl>,
-
-    /// Optional whorl(s) of sepals (outer protective leaves)
-    /// Will be implemented in future epics
-    pub sepal_whorls: Vec<ComponentWhorl>,
-
-    /// Natural variation parameters for organic randomness
-    #[cfg_attr(feature = "serde", serde(default))]
-    pub position_jitter: f32, // 0-0.5: Random position offset
-
-    #[cfg_attr(feature = "serde", serde(default))]
-    pub angle_jitter: f32, // 0-15: Random rotation variation in degrees
-
-    #[cfg_attr(feature = "serde", serde(default))]
-    pub size_jitter: f32, // 0-0.3: Random scale variation
-
-    #[cfg_attr(feature = "serde", serde(default = "default_jitter_seed"))]
-    pub jitter_seed: u64, // Seed for deterministic randomness
+    pub pistil_whorls: Vec<Whorl>,
+    pub stamen_whorls: Vec<Whorl>,
+    pub petal_whorls: Vec<Whorl>,
+    pub sepal_whorls: Vec<Whorl>,
+    pub jitter: Jitter,
 }
 
-fn default_jitter_seed() -> u64 {
-    42
-}
-
-impl FloralDiagram {
-    /// Create a lily-like flower diagram
-    ///
-    /// Characteristics:
-    /// - 6 petals in one whorl
-    /// - 6 stamens in one whorl (alternating with petals)
-    /// - 1 central pistil
-    pub fn lily() -> Self {
-        use std::f32::consts::PI;
-        Self {
-            receptacle_height: 1.0,
-            receptacle_radius: 0.3,
-            petal_whorls: vec![ComponentWhorl {
-                count: 6,
-                radius: 1.0,
-                height: 0.8,
-                pattern: ArrangementPattern::EvenlySpaced,
-                rotation_offset: 0.0,
-                tilt_angle: 0.0,
-            }],
-            stamen_whorls: vec![ComponentWhorl {
-                count: 6,
-                radius: 0.6,
-                height: 0.6,
-                pattern: ArrangementPattern::EvenlySpaced,
-                rotation_offset: PI / 6.0, // Offset by 30° to alternate
-                tilt_angle: PI / 2.0,      // Lilies: stamens spread horizontally
-            }],
-            pistil_whorls: vec![ComponentWhorl {
-                count: 1,
-                radius: 0.0,
-                height: 0.5,
-                pattern: ArrangementPattern::EvenlySpaced,
-                rotation_offset: 0.0,
-                tilt_angle: 0.0,
-            }],
-            sepal_whorls: vec![],
-            position_jitter: 0.0,
-            angle_jitter: 0.0,
-            size_jitter: 0.0,
-            jitter_seed: 42,
+impl Whorl {
+    /// Number of organs on `profile`. `footprint` is the organ width at its
+    /// attachment and is only used by an indefinite whorl.
+    pub fn resolved_count(&self, profile: &Profile, footprint: f32) -> u32 {
+        if !self.indefinite {
+            return self.count;
         }
+        let inner = self.inner_radius.unwrap_or(0.0);
+        let area = (profile.area_at(self.radius) - profile.area_at(inner)).abs();
+        // 0.82 is the packing density of a golden spiral of discs.
+        let organ = PI * 0.25 * (footprint * self.scale).max(1e-3).powi(2);
+        ((0.82 * area / organ) as u32).clamp(1, MAX_FILL)
     }
 
-    /// Create a simple 5-petal flower diagram (like a rose or apple blossom)
+    /// Transforms from organ space to flower space.
     ///
-    /// Characteristics:
-    /// - 5 petals evenly spaced
-    /// - 10 stamens in two whorls
-    /// - 1 central pistil
-    pub fn five_petal() -> Self {
-        use std::f32::consts::PI;
-        Self {
-            receptacle_height: 0.8,
-            receptacle_radius: 0.4,
-            petal_whorls: vec![ComponentWhorl {
-                count: 5,
-                radius: 1.2,
-                height: 0.6,
-                pattern: ArrangementPattern::EvenlySpaced,
-                rotation_offset: 0.0,
-                tilt_angle: 0.0,
-            }],
-            stamen_whorls: vec![
-                ComponentWhorl {
-                    count: 5,
-                    radius: 0.7,
-                    height: 0.5,
-                    pattern: ArrangementPattern::EvenlySpaced,
-                    rotation_offset: 0.0,
-                    tilt_angle: PI / 3.0, // ~60° spread
-                },
-                ComponentWhorl {
-                    count: 5,
-                    radius: 0.5,
-                    height: 0.4,
-                    pattern: ArrangementPattern::EvenlySpaced,
-                    rotation_offset: PI / 5.0,
-                    tilt_angle: PI / 4.0, // ~45° spread
-                },
-            ],
-            pistil_whorls: vec![ComponentWhorl {
-                count: 1,
-                radius: 0.0,
-                height: 0.3,
-                pattern: ArrangementPattern::EvenlySpaced,
-                rotation_offset: 0.0,
-                tilt_angle: 0.0,
-            }],
-            sepal_whorls: vec![],
-            position_jitter: 0.0,
-            angle_jitter: 0.0,
-            size_jitter: 0.0,
-            jitter_seed: 42,
-        }
-    }
+    /// Organs of a region get equal shares of its surface area. On a flat disc
+    /// this is Vogel's spiral. On other receptacles it is the generalization by
+    /// Prusinkiewicz et al. 2001, which the paper cites for its fill.
+    pub fn placements(
+        &self,
+        profile: &Profile,
+        footprint: f32,
+        jitter: &Jitter,
+        salt: u32,
+    ) -> Vec<Mat4> {
+        let count = self.resolved_count(profile, footprint);
+        let inner = self
+            .inner_radius
+            .unwrap_or(if self.indefinite { 0.0 } else { self.radius });
+        let is_region = (self.radius - inner).abs() > 1e-4;
+        let (inner_area, outer_area) = (profile.area_at(inner), profile.area_at(self.radius));
+        let step = match self.pattern {
+            Arrangement::EvenlySpaced => TAU / count.max(1) as f32,
+            Arrangement::GoldenSpiral => GOLDEN_ANGLE,
+            Arrangement::CustomOffset(offset) => offset,
+        };
+        let vary = |i: u32, channel: u32, amount: f32| {
+            amount
+                * noise(
+                    jitter.seed ^ salt.wrapping_mul(0x9E37_79B9),
+                    i * 4 + channel,
+                )
+        };
 
-    /// Create a daisy-like flower diagram
-    ///
-    /// Characteristics:
-    /// - Many petals (13-21) in spiral arrangement
-    /// - Many stamens in spiral at center
-    /// - Multiple pistils in spiral
-    pub fn daisy() -> Self {
-        use std::f32::consts::PI;
-        Self {
-            receptacle_height: 0.5,
-            receptacle_radius: 0.8,
-            petal_whorls: vec![ComponentWhorl {
-                count: 21,
-                radius: 1.5,
-                height: 0.4,
-                pattern: ArrangementPattern::GoldenSpiral,
-                rotation_offset: 0.0,
-                tilt_angle: 0.0,
-            }],
-            stamen_whorls: vec![ComponentWhorl {
-                count: 34,
-                radius: 0.7,
-                height: 0.3,
-                pattern: ArrangementPattern::GoldenSpiral,
-                rotation_offset: 0.5,
-                tilt_angle: PI / 6.0, // ~30° slightly upward
-            }],
-            pistil_whorls: vec![ComponentWhorl {
-                count: 13,
-                radius: 0.4,
-                height: 0.2,
-                pattern: ArrangementPattern::GoldenSpiral,
-                rotation_offset: 1.0,
-                tilt_angle: 0.0,
-            }],
-            sepal_whorls: vec![],
-            position_jitter: 0.0,
-            angle_jitter: 0.0,
-            size_jitter: 0.0,
-            jitter_seed: 42,
-        }
-    }
+        (0..count)
+            .map(|i| {
+                // 0 at the innermost organ, 1 at the outermost.
+                let t = if count > 1 {
+                    i as f32 / (count - 1) as f32
+                } else {
+                    1.0
+                };
+                let mut radius = self.radius;
+                if is_region {
+                    let share = (i as f32 + 0.5) / count as f32;
+                    radius = profile.radius_of_area(lerp(inner_area, outer_area, share));
+                }
+                radius += vary(i, 0, jitter.position);
+                let wobble = jitter.angle.to_radians();
+                let azimuth = self.rotation_offset + step * i as f32 + vary(i, 1, wobble);
+                let tilt = lerp(
+                    self.inner_tilt.unwrap_or(self.tilt_angle),
+                    self.tilt_angle,
+                    t,
+                ) + vary(i, 2, wobble);
+                let scale = lerp(self.inner_scale.unwrap_or(self.scale), self.scale, t)
+                    * (1.0 + vary(i, 3, jitter.size)).max(0.1);
 
-    /// Create a simple 4-petal flower diagram
-    ///
-    /// Characteristics:
-    /// - 4 petals in cross pattern
-    /// - 4 stamens alternating with petals
-    /// - 1 central pistil
-    pub fn four_petal() -> Self {
-        use std::f32::consts::PI;
-        Self {
-            receptacle_height: 0.6,
-            receptacle_radius: 0.3,
-            petal_whorls: vec![ComponentWhorl {
-                count: 4,
-                radius: 1.0,
-                height: 0.5,
-                pattern: ArrangementPattern::EvenlySpaced,
-                rotation_offset: PI / 4.0, // 45° offset for cross pattern
-                tilt_angle: 0.0,
-            }],
-            stamen_whorls: vec![ComponentWhorl {
-                count: 4,
-                radius: 0.5,
-                height: 0.4,
-                pattern: ArrangementPattern::EvenlySpaced,
-                rotation_offset: 0.0,
-                tilt_angle: PI / 4.0, // ~45° spread
-            }],
-            pistil_whorls: vec![ComponentWhorl {
-                count: 1,
-                radius: 0.0,
-                height: 0.3,
-                pattern: ArrangementPattern::EvenlySpaced,
-                rotation_offset: 0.0,
-                tilt_angle: 0.0,
-            }],
-            sepal_whorls: vec![],
-            position_jitter: 0.0,
-            angle_jitter: 0.0,
-            size_jitter: 0.0,
-            jitter_seed: 42,
-        }
-    }
-
-    /// Get the total number of petals in this diagram
-    pub fn total_petal_count(&self) -> usize {
-        self.petal_whorls.iter().map(|w| w.count).sum()
-    }
-
-    /// Get the total number of stamens in this diagram
-    pub fn total_stamen_count(&self) -> usize {
-        self.stamen_whorls.iter().map(|w| w.count).sum()
-    }
-
-    /// Get the total number of pistils in this diagram
-    pub fn total_pistil_count(&self) -> usize {
-        self.pistil_whorls.iter().map(|w| w.count).sum()
+                let point = profile.at(radius);
+                let (sin, cos) = azimuth.sin_cos();
+                // Sink the base a little, so that no gap shows at the joint.
+                let r = point.x * 0.92;
+                let position = Vec3::new(r * cos, point.y, r * sin);
+                let rotation = attach(azimuth, tilt);
+                Frame { position, rotation }.matrix(scale)
+            })
+            .collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::receptacle::ReceptacleParams;
+    use floraison_core::Vec2;
+
+    fn disc() -> Profile {
+        Profile::new(vec![Vec2::ZERO, Vec2::new(1.0, 0.0)])
+    }
+
+    fn origins(whorl: &Whorl, profile: &Profile) -> Vec<Vec3> {
+        whorl
+            .placements(profile, 0.1, &Jitter::default(), 0)
+            .iter()
+            .map(|m| m.transform_point3(Vec3::ZERO))
+            .collect()
+    }
 
     #[test]
-    fn test_evenly_spaced_angles() {
-        let whorl = ComponentWhorl {
-            count: 6,
-            radius: 1.0,
-            height: 0.5,
-            pattern: ArrangementPattern::EvenlySpaced,
-            rotation_offset: 0.0,
-            tilt_angle: 0.0,
+    fn radius_moves_the_attachment() {
+        // The first version ignored the diagram radius.
+        let profile = ReceptacleParams::default().profile();
+        let at = |radius| {
+            origins(
+                &Whorl {
+                    radius,
+                    ..Default::default()
+                },
+                &profile,
+            )[0]
         };
-
-        let angles = whorl.calculate_angles();
-        assert_eq!(angles.len(), 6);
-
-        // Check angles are evenly spaced (60° apart)
-        let expected_step = std::f32::consts::TAU / 6.0;
-        for (i, angle) in angles.iter().enumerate().take(6) {
-            let expected = i as f32 * expected_step;
-            assert!((angle - expected).abs() < 0.001);
-        }
+        assert!(at(0.1).y > at(0.9).y + 0.2);
     }
 
     #[test]
-    fn test_golden_spiral_angles() {
-        let whorl = ComponentWhorl {
-            count: 5,
-            radius: 1.0,
-            height: 0.5,
-            pattern: ArrangementPattern::GoldenSpiral,
-            rotation_offset: 0.0,
-            tilt_angle: 0.0,
+    fn tilt_applies_to_every_organ() {
+        let whorl = Whorl {
+            tilt_angle: PI / 2.0,
+            count: 1,
+            ..Default::default()
         };
-
-        let angles = whorl.calculate_angles();
-        assert_eq!(angles.len(), 5);
-
-        // Check that angles follow golden spiral
-        const GOLDEN_ANGLE: f32 = 2.399963;
-        for (i, angle) in angles.iter().enumerate().take(5) {
-            let expected = i as f32 * GOLDEN_ANGLE;
-            assert!((angle - expected).abs() < 0.001);
-        }
+        let m = whorl.placements(&disc(), 0.1, &Jitter::default(), 0)[0];
+        assert!(m.transform_vector3(Vec3::Y).dot(Vec3::X) > 0.999);
     }
 
     #[test]
-    fn test_rotation_offset() {
-        let whorl = ComponentWhorl {
-            count: 4,
+    fn region_has_uniform_density() {
+        let whorl = Whorl {
+            count: 400,
             radius: 1.0,
-            height: 0.5,
-            pattern: ArrangementPattern::EvenlySpaced,
-            rotation_offset: std::f32::consts::PI / 4.0,
-            tilt_angle: 0.0,
+            inner_radius: Some(0.0),
+            pattern: Arrangement::GoldenSpiral,
+            ..Default::default()
         };
-
-        let angles = whorl.calculate_angles();
-        assert_eq!(angles.len(), 4);
-
-        // First angle should be the rotation offset
-        assert!((angles[0] - std::f32::consts::PI / 4.0).abs() < 0.001);
+        let inside = origins(&whorl, &disc())
+            .iter()
+            .filter(|p| p.length() < 0.5 * 0.92)
+            .count();
+        // Half of the radius is a quarter of the area.
+        assert!((90..=110).contains(&inside), "{inside}");
     }
 
     #[test]
-    fn test_lily_diagram() {
-        let diagram = FloralDiagram::lily();
-
-        assert_eq!(diagram.total_petal_count(), 6);
-        assert_eq!(diagram.total_stamen_count(), 6);
-        assert_eq!(diagram.total_pistil_count(), 1);
-
-        assert_eq!(diagram.petal_whorls.len(), 1);
-        assert_eq!(diagram.stamen_whorls.len(), 1);
-        assert_eq!(diagram.pistil_whorls.len(), 1);
-    }
-
-    #[test]
-    fn test_five_petal_diagram() {
-        let diagram = FloralDiagram::five_petal();
-
-        assert_eq!(diagram.total_petal_count(), 5);
-        assert_eq!(diagram.total_stamen_count(), 10); // Two whorls of 5
-        assert_eq!(diagram.total_pistil_count(), 1);
-
-        assert_eq!(diagram.stamen_whorls.len(), 2);
-    }
-
-    #[test]
-    fn test_daisy_diagram() {
-        let diagram = FloralDiagram::daisy();
-
-        assert_eq!(diagram.total_petal_count(), 21);
-        assert_eq!(diagram.total_stamen_count(), 34);
-        assert_eq!(diagram.total_pistil_count(), 13);
-
-        // Check that daisy uses golden spiral
-        assert_eq!(
-            diagram.petal_whorls[0].pattern,
-            ArrangementPattern::GoldenSpiral
-        );
-        assert_eq!(
-            diagram.stamen_whorls[0].pattern,
-            ArrangementPattern::GoldenSpiral
-        );
-        assert_eq!(
-            diagram.pistil_whorls[0].pattern,
-            ArrangementPattern::GoldenSpiral
-        );
-    }
-
-    #[test]
-    fn test_four_petal_diagram() {
-        let diagram = FloralDiagram::four_petal();
-
-        assert_eq!(diagram.total_petal_count(), 4);
-        assert_eq!(diagram.total_stamen_count(), 4);
-        assert_eq!(diagram.total_pistil_count(), 1);
-    }
-
-    #[test]
-    fn test_custom_offset_pattern() {
-        let whorl = ComponentWhorl {
-            count: 3,
+    fn indefinite_fill_follows_the_footprint() {
+        let whorl = Whorl {
+            indefinite: true,
             radius: 1.0,
-            height: 0.5,
-            pattern: ArrangementPattern::CustomOffset(1.0),
-            rotation_offset: 0.0,
-            tilt_angle: 0.0,
+            ..Default::default()
         };
-
-        let angles = whorl.calculate_angles();
-        assert_eq!(angles.len(), 3);
-
-        // Check angles increment by custom offset
-        for (i, angle) in angles.iter().enumerate().take(3) {
-            let expected = i as f32 * 1.0;
-            assert!((angle - expected).abs() < 0.001);
-        }
+        let small = whorl.resolved_count(&disc(), 0.1);
+        let large = whorl.resolved_count(&disc(), 0.2);
+        assert!((small as f32 / large as f32 - 4.0).abs() < 0.1);
+        assert_eq!(whorl.resolved_count(&disc(), 0.0), MAX_FILL);
     }
 
     #[test]
-    fn test_whorl_angles_non_negative() {
-        let diagram = FloralDiagram::lily();
-
-        for whorl in &diagram.petal_whorls {
-            let angles = whorl.calculate_angles();
-            for angle in angles {
-                assert!(angle >= 0.0, "Angle should be non-negative");
-            }
-        }
+    fn jitter_is_repeatable() {
+        let jitter = Jitter {
+            position: 0.1,
+            angle: 10.0,
+            size: 0.2,
+            seed: 7,
+        };
+        let whorl = Whorl::default();
+        let a = whorl.placements(&disc(), 0.1, &jitter, 1);
+        assert_eq!(a, whorl.placements(&disc(), 0.1, &jitter, 1));
+        assert_ne!(a, whorl.placements(&disc(), 0.1, &jitter, 2));
+        assert_ne!(a, whorl.placements(&disc(), 0.1, &Jitter::default(), 1));
     }
 }

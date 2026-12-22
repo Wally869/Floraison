@@ -1,0 +1,208 @@
+/** Three.js scene. It renders only when something changed. */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import type { ViewerSettings } from '$lib/state.svelte';
+import type { MeshArrays } from '$lib/workers/generation.worker';
+
+const SCREENSHOT_SIZE = 2048;
+/** From the model to the camera. */
+const VIEW_DIRECTION = new THREE.Vector3(0.35, 0.5, 1).normalize();
+const LIGHT_DIRECTION = new THREE.Vector3(0.5, 1, 0.7).normalize();
+
+export class Viewer {
+	private scene = new THREE.Scene();
+	private camera = new THREE.PerspectiveCamera(40, 1, 0.1, 1000);
+	private renderer: THREE.WebGLRenderer;
+	private controls: OrbitControls;
+	private hemisphere = new THREE.HemisphereLight();
+	private key = new THREE.DirectionalLight();
+	private fill = new THREE.DirectionalLight();
+	private axes = new THREE.AxesHelper(10);
+	private ground = new THREE.Mesh(
+		new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+		new THREE.ShadowMaterial({ opacity: 0.3 })
+	);
+	private material = new THREE.MeshStandardMaterial({
+		vertexColors: true,
+		// Petals are single sheets, visible from both sides.
+		side: THREE.DoubleSide,
+		roughness: 0.6
+	});
+	private model = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
+	private resizeObserver: ResizeObserver;
+	private frameRequest = 0;
+
+	constructor(private canvas: HTMLCanvasElement) {
+		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+		// Unlike ACES, this curve keeps the hue and saturation of the petals.
+		this.renderer.toneMapping = THREE.NeutralToneMapping;
+		this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+		// The light does not move, so the shadows change only with the model.
+		this.renderer.shadowMap.autoUpdate = false;
+
+		this.key.castShadow = true;
+		this.key.shadow.mapSize.set(2048, 2048);
+		this.key.shadow.normalBias = 0.03;
+		this.fill.intensity = 0.8;
+		this.ground.receiveShadow = true;
+		this.model.castShadow = true;
+		this.model.receiveShadow = true;
+		this.scene.add(
+			this.hemisphere,
+			this.key,
+			this.key.target,
+			this.fill,
+			this.axes,
+			this.ground,
+			this.model
+		);
+
+		this.controls = new OrbitControls(this.camera, canvas);
+		this.controls.enableDamping = true;
+		this.controls.addEventListener('change', this.invalidate);
+
+		this.resizeObserver = new ResizeObserver(() => this.resize());
+		this.resizeObserver.observe(canvas.parentElement ?? canvas);
+	}
+
+	/** Request a new image. More than one call per frame has no cost. */
+	private invalidate = () => {
+		this.frameRequest ||= requestAnimationFrame(() => {
+			this.frameRequest = 0;
+			// With damping, this sends "change" until the motion stops.
+			this.controls.update();
+			this.renderer.render(this.scene, this.camera);
+		});
+	};
+
+	private resize() {
+		const { clientWidth, clientHeight } = this.canvas.parentElement ?? this.canvas;
+		if (!clientWidth || !clientHeight) return;
+		this.renderer.setSize(clientWidth, clientHeight, false);
+		this.camera.aspect = clientWidth / clientHeight;
+		this.camera.updateProjectionMatrix();
+		this.invalidate();
+	}
+
+	setMesh(mesh: MeshArrays, reframe: boolean) {
+		const geometry = new THREE.BufferGeometry();
+		geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+		geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
+		geometry.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2));
+		geometry.setAttribute('color', new THREE.BufferAttribute(mesh.colors, 3));
+		geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+		geometry.computeBoundingBox();
+		geometry.computeBoundingSphere();
+		const before = this.bounds.center;
+		this.model.geometry.dispose();
+		this.model.geometry = geometry;
+
+		this.fitLight();
+		if (reframe) {
+			this.frame();
+		} else {
+			// Follow the center of the model. The view of the user stays the same.
+			const shift = this.bounds.center.clone().sub(before);
+			this.controls.target.add(shift);
+			this.camera.position.add(shift);
+		}
+		this.invalidate();
+	}
+
+	private get bounds(): THREE.Sphere {
+		return this.model.geometry.boundingSphere ?? new THREE.Sphere(new THREE.Vector3(), 1);
+	}
+
+	/** Fit the shadow volume and the ground to the model. */
+	private fitLight() {
+		const { center, radius } = this.bounds;
+		this.key.target.position.copy(center);
+		this.key.position.copy(center).addScaledVector(LIGHT_DIRECTION, radius * 3);
+		this.fill.position.set(-1, 0.6, -1);
+		const shadow = this.key.shadow.camera;
+		shadow.left = shadow.bottom = -radius * 1.05;
+		shadow.right = shadow.top = radius * 1.05;
+		shadow.near = radius;
+		shadow.far = radius * 6;
+		shadow.updateProjectionMatrix();
+
+		const floor = this.model.geometry.boundingBox?.min.y ?? 0;
+		this.ground.position.set(center.x, floor - 0.02 * radius, center.z);
+		this.ground.scale.setScalar(radius * 8);
+		this.renderer.shadowMap.needsUpdate = true;
+	}
+
+	/** Show the complete model from the default direction. */
+	frame() {
+		const { center, radius } = this.bounds;
+		const half = THREE.MathUtils.degToRad(this.camera.fov / 2);
+		// A narrow window limits the horizontal field of view.
+		const limit = Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect));
+		const distance = (radius / Math.sin(limit)) * 1.02;
+		this.controls.target.copy(center);
+		this.controls.minDistance = radius * 0.2;
+		this.controls.maxDistance = distance * 4;
+		this.camera.position.copy(center).addScaledVector(VIEW_DIRECTION, distance);
+		this.camera.near = radius * 0.02;
+		this.camera.far = distance * 12;
+		this.camera.updateProjectionMatrix();
+		this.invalidate();
+	}
+
+	applySettings(s: ViewerSettings) {
+		this.scene.background = new THREE.Color(s.backgroundColor);
+		this.hemisphere.color.set(s.skyColor);
+		this.hemisphere.groundColor.set(s.groundColor);
+		this.hemisphere.intensity = s.ambientIntensity;
+		this.key.color.set(s.directionalColor);
+		this.key.intensity = s.directionalIntensity;
+		this.renderer.toneMappingExposure = s.exposure;
+		this.axes.visible = s.showAxes;
+		this.material.wireframe = s.wireframe;
+		if (this.renderer.shadowMap.enabled !== s.shadows) {
+			this.renderer.shadowMap.enabled = s.shadows;
+			this.renderer.shadowMap.needsUpdate = true;
+			this.material.needsUpdate = true;
+		}
+		this.ground.visible = s.shadows;
+		this.invalidate();
+	}
+
+	/** Square PNG of the current view. */
+	screenshot(): Promise<Blob> {
+		const ratio = this.renderer.getPixelRatio();
+		this.renderer.setPixelRatio(1);
+		this.renderer.setSize(SCREENSHOT_SIZE, SCREENSHOT_SIZE, false);
+		this.camera.aspect = 1;
+		this.camera.updateProjectionMatrix();
+		this.renderer.render(this.scene, this.camera);
+		// toBlob copies the pixels before it returns, so the size can go back now.
+		const blob = new Promise<Blob>((resolve, reject) =>
+			this.canvas.toBlob(
+				(b) => (b ? resolve(b) : reject(new Error('The browser did not make the image'))),
+				'image/png'
+			)
+		);
+		this.renderer.setPixelRatio(ratio);
+		this.resize();
+		return blob;
+	}
+
+	/** Binary glTF file of the model. */
+	async glb(): Promise<Blob> {
+		const data = await new GLTFExporter().parseAsync(this.model, { binary: true });
+		return new Blob([data as ArrayBuffer], { type: 'model/gltf-binary' });
+	}
+
+	dispose() {
+		cancelAnimationFrame(this.frameRequest);
+		this.resizeObserver.disconnect();
+		this.controls.dispose();
+		this.model.geometry.dispose();
+		this.material.dispose();
+		this.renderer.dispose();
+	}
+}

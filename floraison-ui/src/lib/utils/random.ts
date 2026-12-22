@@ -1,277 +1,293 @@
-/**
- * Random Generation Utilities
- *
- * Functions for generating random but reasonable flower parameters.
- * Uses smart constraints to ensure visually pleasing results.
- */
+/** Random plants. The choices follow common floral forms, not free numbers. */
 
-import type {
-	DiagramParams,
-	ReceptacleParams,
-	PistilParams,
-	StamenParams,
-	PetalParams
-} from '$lib/stores/parameters';
-import type { InflorescenceParams, PatternType } from '$lib/stores/inflorescence';
+import {
+	inflorescence,
+	leaves,
+	petal,
+	type Color,
+	type InflorescenceParams,
+	type Pattern,
+	type PetalParams,
+	type PlantParams,
+	type Whorl
+} from '../params';
+import { build, fill, pair, ring, single, spiral } from '../presets/build';
 import { hslToRgb } from './colors';
 
-// ============================================================================
-// Basic Random Utilities
-// ============================================================================
+type Rng = () => number;
 
-/**
- * Generate random number in range [min, max]
- */
-export function randomRange(min: number, max: number): number {
-	return min + Math.random() * (max - min);
-}
-
-/**
- * Generate random integer in range [min, max] (inclusive)
- */
-export function randomInt(min: number, max: number): number {
-	return Math.floor(randomRange(min, max + 1));
-}
-
-/**
- * Pick random element from array
- */
-export function randomChoice<T>(array: T[]): T {
-	return array[Math.floor(Math.random() * array.length)];
-}
-
-/**
- * Random boolean with specified probability
- * @param probability - Chance of true (0-1, default 0.5)
- */
-export function randomBoolean(probability: number = 0.5): boolean {
-	return Math.random() < probability;
-}
-
-// ============================================================================
-// Color Generation
-// ============================================================================
-
-/**
- * Generate random pastel color (pleasant, not too saturated)
- * Avoids pure black/white, tends toward pleasant hues
- */
-export function randomPastelColor(): [number, number, number] {
-	const hue = Math.random(); // Full hue range
-	const saturation = 0.4 + Math.random() * 0.4; // 0.4-0.8 (moderate)
-	const lightness = 0.6 + Math.random() * 0.3; // 0.6-0.9 (bright)
-	return hslToRgb(hue, saturation, lightness);
-}
-
-/**
- * Generate random greenish color for receptacles/stems
- */
-export function randomGreenColor(): [number, number, number] {
-	const hue = 0.25 + (Math.random() - 0.5) * 0.15; // Green hue range (0.175-0.325)
-	const saturation = 0.3 + Math.random() * 0.4; // 0.3-0.7
-	const lightness = 0.4 + Math.random() * 0.4; // 0.4-0.8
-	return hslToRgb(hue, saturation, lightness);
-}
-
-/**
- * Generate random yellow/golden color for pistils/stamens
- */
-export function randomYellowColor(): [number, number, number] {
-	const hue = 0.12 + (Math.random() - 0.5) * 0.08; // Yellow-orange (0.08-0.16)
-	const saturation = 0.6 + Math.random() * 0.3; // 0.6-0.9 (vibrant)
-	const lightness = 0.65 + Math.random() * 0.25; // 0.65-0.9 (bright)
-	return hslToRgb(hue, saturation, lightness);
-}
-
-// ============================================================================
-// Component Parameter Generation
-// ============================================================================
-
-/**
- * Generate random diagram parameters (counts and arrangement)
- */
-function randomDiagramParams(): DiagramParams {
+const tools = (rng: Rng) => {
+	const range = (min: number, max: number) => min + rng() * (max - min);
 	return {
-		pistilCount: randomInt(1, 3), // Usually 1, occasionally 2-3
-		stamenCount: randomInt(4, 12), // Typical range
-		petalCount: randomInt(4, 12), // Common petal counts
-		sepalCount: randomInt(0, 6), // Often 0, sometimes present
-		stamenTilt: randomInt(30, 90), // Droop to horizontal
-		// Natural variation: subtle randomness for organic look
-		position_jitter: randomBoolean(0.4) ? randomRange(0.05, 0.2) : 0.0, // 40% chance of position jitter
-		angle_jitter: randomBoolean(0.5) ? randomRange(2, 8) : 0.0, // 50% chance of angle jitter
-		size_jitter: randomBoolean(0.3) ? randomRange(0.05, 0.15) : 0.0, // 30% chance of size jitter
-		jitter_seed: randomInt(0, 9999) // Random seed for variety
+		range,
+		int: (min: number, max: number) => Math.floor(range(min, max + 1)),
+		pick: <T>(items: readonly T[]): T => items[Math.floor(rng() * items.length)],
+		chance: (p: number) => rng() < p
 	};
+};
+type Tools = ReturnType<typeof tools>;
+
+/** Petal hues that occur in nature: no pure green, and few cyan ones. */
+const HUES = [0, 0.02, 0.06, 0.11, 0.14, 0.62, 0.68, 0.75, 0.82, 0.88, 0.93, 0.97];
+
+function palette(t: Tools) {
+	const hue = t.pick(HUES) + t.range(-0.02, 0.02);
+	const white = t.chance(0.18);
+	const main = hslToRgb(hue, white ? 0.3 : t.range(0.6, 0.95), white ? 0.96 : t.range(0.45, 0.78));
+	const accent = hslToRgb(hue + t.pick([-0.08, 0.05, 0.12, 0.45]), 0.75, t.range(0.25, 0.75));
+	return { main, accent, dark: hslToRgb(hue, 0.6, 0.22), throat: hslToRgb(0.14, 0.7, 0.8) };
 }
 
-/**
- * Generate random receptacle parameters
- */
-function randomReceptacleParams(): ReceptacleParams {
-	const base_radius = randomRange(0.15, 0.4);
-	const bulge_radius = randomRange(base_radius, base_radius * 1.5);
-	const top_radius = randomRange(0.1, base_radius * 0.8);
-
-	return {
-		height: randomRange(0.5, 1.5),
-		base_radius,
-		bulge_radius,
-		top_radius,
-		bulge_position: randomRange(0.3, 0.7),
-		segments: 16, // Fixed for performance
-		profile_samples: 8, // Fixed for performance
-		color: randomGreenColor()
+function randomFlower(t: Tools, small: boolean) {
+	const colors = palette(t);
+	const merosity = t.pick([3, 4, 5, 5, 5, 6, 6, 8]);
+	const tilt = t.range(35, 85);
+	const shape: Partial<PetalParams> = {
+		length: t.range(2, 3.6),
+		width: t.range(0.7, 2.6),
+		base_width: t.range(0.2, 0.6),
+		widest: t.range(0.35, 0.7),
+		tip_sharpness: t.range(0, 0.9),
+		curl: t.range(-0.3, 0.25),
+		tip_curl: t.range(-0.4, 0.1),
+		cup: t.range(0, 0.3),
+		crease: t.chance(0.3) ? t.range(0.1, 0.4) : 0,
+		resolution: small ? 9 : 18,
+		color: colors.main,
+		color_base: t.chance(0.6) ? colors.accent : null,
+		color_edge: t.chance(0.3) ? colors.accent : null,
+		color_vein: t.chance(0.25) ? colors.accent : null
 	};
+	if (t.chance(0.3)) {
+		shape.tip_width = t.range(0.25, 0.7);
+		shape.notch = t.chance(0.5) ? t.range(0.05, 0.2) : 0;
+		shape.fringe = t.chance(0.25) ? t.range(0.03, 0.15) : 0;
+	}
+	if (t.chance(0.35)) {
+		shape.ruffle_freq = t.range(1.5, 4);
+		shape.ruffle_amp = t.range(0.04, 0.14);
+	}
+	const sepals = [ring(merosity, 0.75, t.range(30, 110), { offset: 180 / merosity })];
+	const center = {
+		stamens: [ring(merosity * t.pick([1, 2]), 0.3, t.range(8, 35))],
+		pistils: [ring(1, 0, 0)],
+		stamen: {
+			filament_length: t.range(0.6, 2.4),
+			anther_length: t.range(0.12, 0.5),
+			anther_width: t.range(0.08, 0.16),
+			anther_angle: t.pick([0, 0, 80]),
+			anther_color: t.pick([colors.dark, hslToRgb(0.12, 0.85, 0.5)])
+		},
+		pistil: { length: t.range(0.6, 2.6), stigma_lobes: t.pick([1, 1, 3, 5]) }
+	};
+
+	switch (t.pick(['open', 'open', 'double', 'head', 'bell', 'bilateral'] as const)) {
+		case 'open': {
+			const petals: Whorl[] = [ring(merosity, 0.55, tilt)];
+			if (t.chance(0.4)) petals.push(ring(merosity, 0.65, tilt + 8, { offset: 180 / merosity }));
+			return build({ petals, sepals, petal: shape, ...center });
+		}
+		case 'double':
+			return build({
+				petals: [spiral(t.int(14, small ? 18 : 45), [0.05, 0.6], [5, 85], { innerScale: 0.6 })],
+				sepals,
+				petal: { ...shape, curl: t.range(0.05, 0.3), cup: t.range(0.1, 0.45) },
+				jitter: { angle: t.range(0, 8), size: 0.05 }
+			});
+		case 'head':
+			return build({
+				petals: [ring(t.pick([8, 13, 21]), 0.65, t.range(65, 115))],
+				stamens: [fill([0, 0.58], [0, 40], { scale: small ? 1.8 : 1 })],
+				sepals: [ring(13, 0.85, 95)],
+				petal: { ...shape, width: t.range(0.5, 1.2), curl: 0, cup: 0.05 },
+				stamen: {
+					filament_length: 0.12,
+					filament_radius: 0.03,
+					anther_length: 0.16,
+					anther_width: 0.11,
+					segments: 4,
+					anther_color: t.pick([hslToRgb(0.12, 0.9, 0.5), hslToRgb(0.07, 0.6, 0.25)])
+				},
+				receptacle: {
+					height: 0.4,
+					bulge_radius: 0.6,
+					top_radius: t.range(0.5, 0.9),
+					dome: t.range(0.1, 0.8)
+				}
+			});
+		case 'bell': {
+			const throat = t.range(0.4, 1);
+			return build({
+				...center,
+				sepals,
+				tube: {
+					length: t.range(1.8, 3.4),
+					base_radius: t.range(0.2, 0.4),
+					throat_radius: throat,
+					mouth_radius: throat * t.range(1, 2.6),
+					rim_curl: t.range(0, 0.5),
+					lobes: merosity,
+					lobe_depth: t.range(0.05, 0.4),
+					lobe_sharpness: t.range(0.1, 0.9),
+					color: colors.main,
+					color_throat: colors.throat,
+					resolution: small ? 9 : 18
+				}
+			});
+		}
+		case 'bilateral':
+			return build({
+				petals: [
+					pair(t.range(50, 70), 0.55, 80),
+					pair(t.range(0, 20), 0.5, 80),
+					single(270, 0.45, 72, {
+						scale: t.range(0.8, 1.3),
+						shape: { ...shape, color: colors.accent, color_base: colors.throat }
+					})
+				],
+				sepals,
+				pistils: center.pistils,
+				petal: shape,
+				pistil: { length: 0.4, stigma_radius: 0.14 }
+			});
+	}
 }
 
-/**
- * Generate random pistil parameters
- */
-function randomPistilParams(): PistilParams {
-	const base_radius = randomRange(0.05, 0.12);
-	const tip_radius = randomRange(base_radius * 0.5, base_radius * 0.9);
-	const stigma_radius = randomRange(base_radius * 0.8, base_radius * 1.5);
-
-	return {
-		length: randomRange(1.0, 3.0),
-		base_radius,
-		tip_radius,
-		stigma_radius,
-		segments: 12, // Fixed
-		color: randomYellowColor(),
-		pistil_bend: randomBoolean(0.2) ? randomRange(0.1, 0.4) : 0.0, // 20% chance of curve
-		pistil_droop: randomBoolean(0.3) ? randomRange(-0.4, 0.2) : 0.0 // 30% chance of droop
+function randomInflorescence(t: Tools, pattern: Pattern): InflorescenceParams {
+	const common = {
+		pattern,
+		stem_width: t.range(0.08, 0.15),
+		axis_bend: t.chance(0.4) ? t.range(0.05, 0.4) : 0,
+		tropism: t.pick([0, 0, 0.3, -0.5, -0.9]),
+		age_distribution: t.range(0.5, 0.95),
+		leaves: t.chance(0.75)
+			? leaves({
+					count: t.int(2, 8),
+					per_node: t.pick([1, 1, 2]),
+					angle: t.range(25, 70),
+					shape: { length: t.range(2.5, 6), width: t.range(0.4, 2.4), curl: t.range(-0.5, 0) }
+				})
+			: null
 	};
+	switch (pattern) {
+		case 'Solitary':
+			return inflorescence({
+				...common,
+				peduncle_length: t.range(6, 11),
+				flower_size_top: 1,
+				axis_bend: t.range(0, 0.45)
+			});
+		case 'Umbel': {
+			const length = t.range(1.8, 4);
+			return inflorescence({
+				...common,
+				branch_count: t.int(7, 50),
+				peduncle_length: t.range(6, 12),
+				angle_bottom: t.range(60, 140),
+				angle_top: 0,
+				branch_length_bottom: length,
+				branch_length_top: length * t.range(0.7, 1),
+				flower_size_bottom: 0.5,
+				flower_size_top: 0.4
+			});
+		}
+		case 'Dichasium':
+		case 'Drepanium':
+			return inflorescence({
+				...common,
+				recursion_depth: pattern === 'Dichasium' ? t.int(2, 4) : t.int(4, 7),
+				rotation_angle: pattern === 'Dichasium' ? 90 : 0,
+				branch_length_bottom: t.range(1.6, 3.2),
+				angle_bottom: t.range(25, 50),
+				head_length: t.range(0.8, 2)
+			});
+		default: {
+			const gap = t.range(0.15, 0.7);
+			const length = t.range(0.3, 2.2);
+			return inflorescence({
+				...common,
+				branch_count: Math.round(t.range(9, 14) / gap ** 0.7),
+				peduncle_length: t.range(3, 7),
+				internode_bottom: gap,
+				internode_top: gap * 0.5,
+				angle_bottom: t.range(50, 90),
+				angle_top: t.range(15, 40),
+				branch_length_bottom: length,
+				branch_length_top: pattern === 'Corymb' ? 1 : length * 0.3,
+				flower_size_bottom: t.range(0.4, 0.65),
+				flower_size_top: t.range(0.2, 0.35)
+			});
+		}
+	}
 }
 
-/**
- * Generate random stamen parameters
- */
-function randomStamenParams(): StamenParams {
-	return {
-		filament_length: randomRange(0.8, 2.5),
-		filament_radius: randomRange(0.02, 0.06),
-		anther_length: randomRange(0.15, 0.35),
-		anther_width: randomRange(0.04, 0.1),
-		anther_height: randomRange(0.04, 0.1),
-		segments: 10, // Fixed
-		color: randomYellowColor(),
-		stamen_bend: randomBoolean(0.3) ? randomRange(0.1, 0.5) : 0.0, // 30% chance of curve
-		stamen_droop: randomBoolean(0.3) ? randomRange(-0.4, 0.2) : 0.0 // 30% chance of droop
-	};
-}
-
-/**
- * Generate random petal parameters
- */
-function randomPetalParams(): PetalParams {
-	const length = randomRange(1.5, 4.0);
-	const width = randomRange(0.8, 2.5);
-	const ruffle_freq = randomBoolean(0.3) ? randomRange(0.5, 2.5) : 0; // 30% chance of ruffle
-
-	return {
-		length,
-		width,
-		tip_sharpness: randomRange(0.2, 0.7),
-		base_width: randomRange(0.3, width * 0.6),
-		curl: randomRange(-0.6, 0.6),
-		twist: randomRange(0, 30),
-		ruffle_freq,
-		ruffle_amp: ruffle_freq > 0 ? randomRange(0.1, 0.3) : 0,
-		lateral_curve: randomBoolean(0.2) ? randomRange(-0.4, 0.4) : 0.0, // 20% chance of lateral curve
-		resolution: 14, // Balanced quality/performance
-		color: randomPastelColor()
-	};
-}
-
-/**
- * Generate random inflorescence parameters
- */
-function randomInflorescenceParams(): InflorescenceParams {
-	const patterns: PatternType[] = [
+export function randomPlant(rng: Rng = Math.random): PlantParams {
+	const t = tools(rng);
+	const pattern = t.pick([
+		null,
+		null,
+		'Solitary',
+		'Solitary',
 		'Raceme',
 		'Spike',
-		'Umbel',
 		'Corymb',
+		'Umbel',
 		'Dichasium',
-		'Drepanium',
-		'CompoundRaceme',
-		'CompoundUmbel'
-	];
-
-	const pattern = randomChoice(patterns);
-	const isRecursive =
-		pattern === 'Dichasium' ||
-		pattern === 'Drepanium' ||
-		pattern === 'CompoundRaceme' ||
-		pattern === 'CompoundUmbel';
-
-	// Natural rotation angles (golden angle, 120°, 144°, 180°)
-	const rotation_angle = randomChoice([137.5, 120, 144, 180]);
-
-	// Curvature: 30% chance for axis curve, 30% for branch curve
-	const hasAxisCurve = randomBoolean(0.3);
-	const hasBranchCurve = randomBoolean(0.3);
-
+		'Drepanium'
+	] as const);
+	const small = pattern !== null && pattern !== 'Solitary';
 	return {
-		enabled: randomBoolean(0.5), // 50% chance
-		pattern,
-		axis_length: randomRange(8.0, 16.0),
-		branch_count: randomInt(6, 20),
-		angle_top: randomRange(20, 60),
-		angle_bottom: randomRange(40, 70),
-		branch_length_top: randomRange(0.4, 1.2),
-		branch_length_bottom: randomRange(0.8, 1.8),
-		rotation_angle,
-		flower_size_top: randomRange(0.5, 0.9),
-		flower_size_bottom: randomRange(0.6, 1.0),
-		recursion_depth: isRecursive ? randomInt(1, 2) : 1,
-		branch_ratio: randomRange(0.5, 0.8),
-		angle_divergence: 0, // Fixed for now
-		age_distribution: 0.5, // Natural gradient (default)
-		// Curvature parameters
-		axis_curve_amount: hasAxisCurve ? randomRange(0.2, 0.7) : 0.0,
-		axis_curve_direction: hasAxisCurve
-			? randomBoolean(0.6)
-				? [0.0, 0.0, 1.0] // 60% forward (droop)
-				: randomBoolean(0.5)
-					? [0.0, 0.0, -1.0] // 20% backward
-					: [1.0, 0.0, 0.0] // 20% sideways
-			: [0.0, 0.0, 1.0], // Default forward
-		branch_curve_amount: hasBranchCurve ? randomRange(0.2, 0.7) : 0.0,
-		branch_curve_mode: hasBranchCurve
-			? randomChoice(['Uniform', 'GradientUp', 'GradientDown'] as const)
-			: 'Uniform'
+		flowers: [randomFlower(t, small)],
+		inflorescence: pattern ? randomInflorescence(t, pattern) : null
 	};
 }
 
-// ============================================================================
-// Main Generation Function
-// ============================================================================
+const shiftColor = ([r, g, b]: Color, shift: Color): Color =>
+	[r + shift[0], g + shift[1], b + shift[2]].map((c) => Math.min(Math.max(c, 0), 1)) as Color;
 
-/**
- * Generate complete random flower parameters
- *
- * Creates a full set of randomized parameters with smart constraints
- * to ensure visually pleasing results.
- *
- * @returns Object with all parameter types randomized
- */
-export function generateRandomFlowerParams(): {
-	diagram: DiagramParams;
-	receptacle: ReceptacleParams;
-	pistil: PistilParams;
-	stamen: StamenParams;
-	petal: PetalParams;
-	inflorescence: InflorescenceParams;
-} {
+/** Small random changes, as between two plants of one species. */
+export function varyPlant(params: PlantParams, rng: Rng = Math.random): PlantParams {
+	const { range, int } = tools(rng);
+	const scale = (x: number, amount = 0.12) => x * range(1 - amount, 1 + amount);
+	const shift: Color = [range(-0.1, 0.1), range(-0.1, 0.1), range(-0.1, 0.1)];
+
+	const vary = (p: PetalParams): PetalParams => ({
+		...petal(p),
+		length: scale(p.length),
+		width: scale(p.width),
+		curl: p.curl + range(-0.04, 0.04),
+		tip_curl: p.tip_curl + range(-0.05, 0.05),
+		ruffle_amp: scale(p.ruffle_amp, 0.3),
+		color: shiftColor(p.color, shift)
+	});
+	const { inflorescence: inflo } = params;
 	return {
-		diagram: randomDiagramParams(),
-		receptacle: randomReceptacleParams(),
-		pistil: randomPistilParams(),
-		stamen: randomStamenParams(),
-		petal: randomPetalParams(),
-		inflorescence: randomInflorescenceParams()
+		flowers: params.flowers.map((f) => ({
+			...f,
+			petal: vary(f.petal),
+			tube: f.tube && {
+				...f.tube,
+				length: scale(f.tube.length),
+				mouth_radius: scale(f.tube.mouth_radius),
+				color: shiftColor(f.tube.color, shift)
+			},
+			diagram: {
+				...f.diagram,
+				petal_whorls: f.diagram.petal_whorls.map((w) => ({
+					...w,
+					tilt_angle: scale(w.tilt_angle, 0.08),
+					shape: w.shape && vary(w.shape)
+				})),
+				jitter: { ...f.diagram.jitter, seed: int(1, 9999) }
+			}
+		})),
+		inflorescence: inflo && {
+			...inflo,
+			peduncle_length: scale(inflo.peduncle_length),
+			branch_count: Math.max(1, Math.round(scale(inflo.branch_count, 0.15))),
+			branch_length_bottom: scale(inflo.branch_length_bottom),
+			internode_bottom: scale(inflo.internode_bottom),
+			axis_bend: inflo.axis_bend + range(-0.04, 0.04)
+		}
 	};
 }

@@ -1,0 +1,176 @@
+use floraison_components::PetalParams;
+use floraison_core::{Vec2, Vec3};
+use serde::{Deserialize, Serialize};
+
+/// Branching pattern.
+///
+/// The compound patterns of the paper are not separate cases: set
+/// [`InflorescenceParams::sub`] and each branch ends in an inflorescence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pattern {
+    /// One flower on a stem.
+    Solitary,
+    /// Indeterminate: stalked flowers along an axis.
+    Raceme,
+    /// Indeterminate: stalkless flowers along an axis.
+    Spike,
+    /// Indeterminate: a raceme whose stalks all end at the same height.
+    Corymb,
+    /// Indeterminate: all stalks start at one point.
+    Umbel,
+    /// Determinate: two branches at each node, below a terminal flower.
+    Dichasium,
+    /// Determinate: one branch at each node. With a rotation angle of 0 it
+    /// curls in a plane (drepanium). 180 gives a zigzag, other values a helix
+    /// (bostryx).
+    Drepanium,
+}
+
+impl Pattern {
+    pub fn is_determinate(self) -> bool {
+        matches!(self, Pattern::Dichasium | Pattern::Drepanium)
+    }
+}
+
+/// Parameters of an inflorescence.
+///
+/// Pairs named `*_bottom` and `*_top` are interpolated along the axis. For an
+/// umbel, bottom is the outer edge and top is the center. Angles are in degrees.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InflorescenceParams {
+    pub pattern: Pattern,
+    /// Number of branches. Not used by determinate patterns.
+    pub branch_count: u32,
+    /// Branches per node: 1 = alternate, 2 = opposite, more = whorled.
+    pub branches_per_node: u32,
+    /// Rotation around the axis from one node to the next.
+    pub rotation_angle: f32,
+
+    /// Bare stem below the first node ("base length" in the paper).
+    pub peduncle_length: f32,
+    pub internode_bottom: f32,
+    pub internode_top: f32,
+    /// Down angle: from the axis direction to the branch direction.
+    pub angle_bottom: f32,
+    pub angle_top: f32,
+    pub branch_length_bottom: f32,
+    /// For a corymb this is the height of the flat top above the axis tip.
+    pub branch_length_top: f32,
+    pub flower_size_bottom: f32,
+    pub flower_size_top: f32,
+
+    /// Branching levels of a determinate pattern.
+    pub recursion_depth: u32,
+    /// Stalk between a node and its terminal flower, determinate patterns.
+    pub head_length: f32,
+    /// Child to parent ratios, determinate patterns.
+    pub angle_ratio: f32,
+    pub length_ratio: f32,
+    pub head_ratio: f32,
+    pub size_ratio: f32,
+
+    /// 0 = all buds, 0.5 = natural gradient, 1 = all open.
+    pub age_distribution: f32,
+    /// How much the oldest flowers are wilted, 0 to 1.
+    pub wilting: f32,
+
+    /// Radius of the main stem.
+    pub stem_width: f32,
+    /// 1 = stalks ignore `tropism`.
+    pub stem_hardness: f32,
+    /// Stalks bend up toward light (+1) or down with gravity (-1).
+    pub tropism: f32,
+    pub stem_color: Vec3,
+    /// Bend of the axis when there is no stroke. 1 = half a turn.
+    pub axis_bend: f32,
+    /// Freehand axis in the XY plane, any scale. The depth is reconstructed as
+    /// in the paper. Empty = use `axis_bend`.
+    pub axis_stroke: Vec<Vec2>,
+
+    pub leaves: Option<LeafParams>,
+    /// Bract below each branch.
+    pub bract: Option<PetalParams>,
+    /// Inflorescence at the end of each branch in place of a flower.
+    pub sub: Option<Box<InflorescenceParams>>,
+}
+
+impl Default for InflorescenceParams {
+    fn default() -> Self {
+        Self {
+            pattern: Pattern::Raceme,
+            branch_count: 12,
+            branches_per_node: 1,
+            rotation_angle: 137.5,
+            peduncle_length: 4.0,
+            internode_bottom: 1.2,
+            internode_top: 0.5,
+            angle_bottom: 65.0,
+            angle_top: 25.0,
+            branch_length_bottom: 1.5,
+            branch_length_top: 0.6,
+            flower_size_bottom: 0.6,
+            flower_size_top: 0.4,
+            recursion_depth: 3,
+            head_length: 0.8,
+            angle_ratio: 1.0,
+            length_ratio: 0.75,
+            head_ratio: 0.8,
+            size_ratio: 0.9,
+            age_distribution: 0.5,
+            wilting: 0.0,
+            stem_width: 0.09,
+            stem_hardness: 0.0,
+            tropism: 0.0,
+            stem_color: Vec3::new(0.38, 0.55, 0.27),
+            axis_bend: 0.0,
+            axis_stroke: Vec::new(),
+            leaves: None,
+            bract: None,
+            sub: None,
+        }
+    }
+}
+
+/// Leaves on the main axis.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LeafParams {
+    pub count: u32,
+    pub per_node: u32,
+    /// Range on the axis as fractions of its length.
+    pub start: f32,
+    pub end: f32,
+    /// Angle from the axis, in degrees.
+    pub angle: f32,
+    pub rotation_angle: f32,
+    /// Size of the last leaf relative to the first.
+    pub top_scale: f32,
+    pub shape: PetalParams,
+}
+
+impl Default for LeafParams {
+    fn default() -> Self {
+        Self {
+            count: 5,
+            per_node: 1,
+            start: 0.05,
+            end: 0.4,
+            angle: 40.0,
+            rotation_angle: 137.5,
+            top_scale: 0.6,
+            shape: PetalParams {
+                length: 3.0,
+                width: 0.8,
+                base_width: 0.2,
+                widest: 0.4,
+                tip_sharpness: 0.9,
+                curl: -0.2,
+                crease: 0.4,
+                resolution: 10,
+                color: Vec3::new(0.3, 0.5, 0.22),
+                ..PetalParams::default()
+            },
+        }
+    }
+}

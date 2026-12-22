@@ -1,29 +1,20 @@
-//! Floraison Components
+//! Generators for the organs of a flower and for the flower itself.
 //!
-//! Generators for individual floral components (receptacle, pistil, stamen, petal, sepal).
-//! Each component is parameterized and generates geometry that can be assembled into
-//! complete flowers.
+//! The structure (floral diagram) is separate from the geometry (organ shape),
+//! as in Ijiri et al. 2005. See [`diagram`] and [`flower`].
 
-pub use floraison_core::geometry::mesh::Mesh;
-pub use floraison_core::{Mat3, Mat4, Quat, Vec2, Vec3};
-
-/// Receptacle (base of flower) generator
-pub mod receptacle;
-
-/// Pistil (female reproductive structure) generator
-pub mod pistil;
-
-/// Stamen (male reproductive structure) generator
-pub mod stamen;
-
-/// Petal generator
-pub mod petal;
-
-/// Floral diagram and component arrangement
 pub mod diagram;
+pub mod flower;
+pub mod petal;
+pub mod pistil;
+pub mod receptacle;
+pub mod stamen;
+pub mod tube;
 
-/// Flower assembly and component positioning
-pub mod assembly;
-
-/// Sepal generator (reuses petal logic)
-pub mod sepal;
+pub use diagram::{Arrangement, FloralDiagram, Whorl};
+pub use flower::FlowerParams;
+pub use petal::PetalParams;
+pub use pistil::PistilParams;
+pub use receptacle::ReceptacleParams;
+pub use stamen::StamenParams;
+pub use tube::TubeParams;

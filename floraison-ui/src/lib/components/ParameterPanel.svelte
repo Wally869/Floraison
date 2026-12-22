@@ -1,0 +1,162 @@
+<script lang="ts">
+	import {
+		jitterFields,
+		petalFields,
+		pistilFields,
+		receptacleFields,
+		stamenFields,
+		tubeFields
+	} from '$lib/fields';
+	import { inflorescence, tube } from '$lib/params';
+	import { presetGroups, presets, type PresetId } from '$lib/presets';
+	import { copy, plant } from '$lib/state.svelte';
+	import Fields from './Fields.svelte';
+	import FloralDiagram from './FloralDiagram.svelte';
+	import InflorescenceEditor from './InflorescenceEditor.svelte';
+	import Section from './Section.svelte';
+	import WhorlList from './WhorlList.svelte';
+
+	let { open = false }: { open?: boolean } = $props();
+
+	let selected = $state(0);
+	const flowers = $derived(plant.params.flowers);
+	const model = $derived(Math.min(selected, flowers.length - 1));
+	const flower = $derived(flowers[model]);
+	const diagram = $derived(flower.diagram);
+
+	const button =
+		'flex-1 rounded border border-gray-300 bg-white px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40';
+
+	function addModel() {
+		// A copy of the current one, one step older.
+		flowers.splice(model + 1, 0, copy(flower));
+		selected = model + 1;
+	}
+</script>
+
+<aside
+	class="fixed inset-y-0 left-0 z-50 w-80 overflow-y-auto bg-gray-50 p-4 shadow-lg transition-transform md:static md:translate-x-0"
+	class:-translate-x-full={!open}
+>
+	<h1 class="mb-3 pl-20 text-xl font-bold text-gray-800 md:pl-0">Floraison</h1>
+
+	<label class="block text-xs text-gray-600">
+		Preset
+		<select
+			class="mt-1 w-full rounded border border-gray-300 bg-white p-1.5 text-sm text-gray-900"
+			value={plant.source}
+			onchange={(e) => plant.load(e.currentTarget.value as PresetId)}
+		>
+			{#if plant.source === 'random'}
+				<option value="random">Random</option>
+			{/if}
+			{#each presetGroups as [group, items] (group)}
+				<optgroup label={group}>
+					{#each items as { id, name } (id)}
+						<option value={id}>{name}</option>
+					{/each}
+				</optgroup>
+			{/each}
+		</select>
+	</label>
+	<p class="mt-1 h-4 text-xs text-gray-500">
+		{#if plant.source !== 'random'}<i>{presets[plant.source].species}</i>{/if}
+		{#if plant.modified}(modified){/if}
+	</p>
+	<div class="my-2 flex gap-2">
+		<button class={button} onclick={() => plant.randomize()} title="New random plant">
+			Random
+		</button>
+		<button
+			class={button}
+			onclick={() => plant.vary()}
+			title="Small random changes: another individual of the same species"
+		>
+			Vary
+		</button>
+		<button class={button} onclick={() => plant.reset()} disabled={!plant.modified}>Reset</button>
+	</div>
+
+	{#if plant.params.inflorescence || flowers.length > 1}
+		<div class="my-2 flex flex-wrap items-center gap-1 text-xs text-gray-600">
+			<span
+				title="Each model gets an equal part of the age range. With one model, buds are automatic."
+			>
+				Flower models by age:
+			</span>
+			{#each flowers.keys() as i (i)}
+				<button
+					class="rounded px-2 py-0.5 {i === model ? 'bg-rose-700 text-white' : 'bg-gray-200'}"
+					onclick={() => (selected = i)}
+				>
+					{i + 1}
+				</button>
+			{/each}
+			<button class="px-1 text-base" onclick={addModel} aria-label="Add a flower model">+</button>
+			{#if flowers.length > 1}
+				<button
+					class="px-1 text-base"
+					onclick={() => flowers.splice(model, 1)}
+					aria-label="Remove this flower model">−</button
+				>
+			{/if}
+		</div>
+	{/if}
+
+	<Section title="Floral diagram" open>
+		<FloralDiagram {flower} />
+		<p class="text-center text-[11px] text-gray-500">Drag an organ to move its whorl</p>
+		<Section title="Petal whorls">
+			<WhorlList title="Petal" whorls={diagram.petal_whorls} shape={flower.petal} />
+		</Section>
+		<Section title="Sepal whorls">
+			<WhorlList title="Sepal" whorls={diagram.sepal_whorls} shape={flower.sepal} />
+		</Section>
+		<Section title="Stamen whorls">
+			<WhorlList title="Stamen" whorls={diagram.stamen_whorls} />
+		</Section>
+		<Section title="Pistil whorls">
+			<WhorlList title="Pistil" whorls={diagram.pistil_whorls} />
+		</Section>
+		<Section title="Irregularity">
+			<Fields target={diagram.jitter} fields={jitterFields} />
+		</Section>
+	</Section>
+	<Section title="Petals" open>
+		<Fields target={flower.petal} fields={petalFields} />
+	</Section>
+	<Section
+		title="Fused petals (tube)"
+		enabled={flower.tube !== null}
+		ontoggle={(on) => (flower.tube = on ? tube() : null)}
+	>
+		{#if flower.tube}
+			<Fields target={flower.tube} fields={tubeFields} />
+		{/if}
+	</Section>
+	<Section title="Sepals">
+		<Fields target={flower.sepal} fields={petalFields} />
+	</Section>
+	<Section title="Stamens">
+		<Fields target={flower.stamen} fields={stamenFields} />
+	</Section>
+	<Section title="Pistil">
+		<Fields target={flower.pistil} fields={pistilFields} />
+	</Section>
+	<Section title="Receptacle">
+		<Fields target={flower.receptacle} fields={receptacleFields} />
+	</Section>
+	<Section
+		title="Inflorescence"
+		open
+		enabled={plant.params.inflorescence !== null}
+		ontoggle={(on) => {
+			plant.params.inflorescence = on ? inflorescence() : null;
+			plant.revision += 1;
+		}}
+	>
+		{#if plant.params.inflorescence}
+			<InflorescenceEditor params={plant.params.inflorescence} />
+		{/if}
+	</Section>
+</aside>
