@@ -133,7 +133,7 @@ const isMobile = () =>
 export const viewerSettings: ViewerSettings = $state({
 	style: 'stylized',
 	garden: true,
-	depthBlur: 0.2,
+	depthBlur: 0.25,
 	showAxes: false,
 	wireframe: false,
 	shadows: !isMobile(),

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { ViewerSettings } from '$lib/state.svelte';
+import { refine } from './organs';
 import { RealisticStyle, type RealisticView } from './realistic';
 import type { MeshArrays } from '$lib/workers/generation.worker';
 
@@ -15,6 +16,8 @@ const MARGIN = 1.2;
 /** Sunlight is warmer than the light of the sky. */
 const WARM = new THREE.Color(1, 0.93, 0.82);
 const LIGHT_DIRECTION = new THREE.Vector3(0.5, 1, 0.7).normalize();
+/** Behind the plant and to the side, so that the petals glow. */
+const BACK_LIGHT = new THREE.Vector3(-0.75, 0.8, -0.5).normalize();
 
 export class Viewer {
 	private scene = new THREE.Scene();
@@ -42,10 +45,10 @@ export class Viewer {
 		side: THREE.DoubleSide,
 		roughness: 0.6
 	});
-	private model = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(
-		new THREE.BufferGeometry(),
-		this.material
-	);
+	private model = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(undefined, this.material);
+	private mesh: MeshArrays | null = null;
+	private plain = new THREE.BufferGeometry();
+	private fine: THREE.BufferGeometry | null = null;
 	private realistic: RealisticStyle | null = null;
 	private isRealistic = false;
 	private depthBlur = 0;
@@ -162,19 +165,13 @@ export class Viewer {
 	}
 
 	setMesh(mesh: MeshArrays, reframe: boolean) {
-		const geometry = new THREE.BufferGeometry();
-		geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
-		geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
-		geometry.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2));
-		geometry.setAttribute('color', new THREE.BufferAttribute(mesh.colors, 3));
-		geometry.setAttribute('surface', new THREE.BufferAttribute(mesh.surfaces, 1));
-		geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
-		geometry.computeBoundingBox();
-		geometry.computeBoundingSphere();
 		const before = this.bounds.center;
-		this.model.geometry.dispose();
-		this.model.geometry = geometry;
-
+		this.plain.dispose();
+		this.fine?.dispose();
+		this.fine = null;
+		this.mesh = mesh;
+		this.plain = toGeometry(mesh);
+		this.showGeometry();
 		this.fitLight();
 		if (reframe) {
 			this.frame(true);
@@ -188,14 +185,26 @@ export class Viewer {
 	}
 
 	private get bounds(): THREE.Sphere {
-		return this.model.geometry.boundingSphere ?? new THREE.Sphere(new THREE.Vector3(), 1);
+		return this.plain.boundingSphere ?? new THREE.Sphere(new THREE.Vector3(), 1);
+	}
+
+	/** The realistic style has a finer mesh, made when it is necessary. */
+	private showGeometry() {
+		if (this.isRealistic && !this.fine && this.mesh) {
+			const fine = refine(this.mesh);
+			this.fine = toGeometry(fine);
+			this.fine.setAttribute('organ', new THREE.BufferAttribute(fine.organs, 2));
+		}
+		this.model.geometry = this.isRealistic && this.fine ? this.fine : this.plain;
 	}
 
 	/** Fit the shadow volume and the ground to the model. */
 	private fitLight() {
 		const { center, radius } = this.bounds;
 		this.key.target.position.copy(center);
-		this.key.position.copy(center).addScaledVector(LIGHT_DIRECTION, radius * 3);
+		this.key.position
+			.copy(center)
+			.addScaledVector(this.isRealistic ? BACK_LIGHT : LIGHT_DIRECTION, radius * 3);
 		this.fill.position.set(-1, 0.6, -1);
 		const shadow = this.key.shadow.camera;
 		shadow.left = shadow.bottom = -radius * 1.05;
@@ -207,9 +216,10 @@ export class Viewer {
 		this.setShadowBias();
 		this.realistic?.material.setModelRadius(radius);
 
-		const floor = this.model.geometry.boundingBox?.min.y ?? 0;
+		const floor = this.plain.boundingBox?.min.y ?? 0;
 		this.ground.position.set(center.x, floor, center.z);
 		this.ground.scale.setScalar(radius * 8);
+		this.realistic?.ground.place(this.ground.position, radius * 6);
 		this.renderer.shadowMap.needsUpdate = true;
 	}
 
@@ -247,7 +257,7 @@ export class Viewer {
 		this.fill.intensity = this.isRealistic ? 0 : 0.8;
 		this.key.color.set(s.directionalColor);
 		if (this.isRealistic) this.key.color.multiply(WARM);
-		this.key.intensity = s.directionalIntensity * (this.isRealistic ? 1.35 : 1);
+		this.key.intensity = s.directionalIntensity * (this.isRealistic ? 3.5 : 1);
 		this.renderer.toneMappingExposure = s.exposure;
 		this.axes.visible = s.showAxes;
 		this.material.wireframe = s.wireframe;
@@ -258,7 +268,9 @@ export class Viewer {
 			this.material.needsUpdate = true;
 			if (this.realistic) this.realistic.material.needsUpdate = true;
 		}
-		this.ground.visible = s.shadows;
+		const moss = this.isRealistic && s.garden;
+		this.ground.visible = s.shadows && !moss;
+		if (this.realistic) this.realistic.ground.mesh.visible = moss;
 		this.invalidate();
 	}
 
@@ -270,11 +282,13 @@ export class Viewer {
 	private setStyle(s: ViewerSettings) {
 		this.isRealistic = s.style === 'realistic';
 		if (this.isRealistic && !this.realistic) {
-			this.realistic = new RealisticStyle(this.renderer, LIGHT_DIRECTION);
+			this.realistic = new RealisticStyle(this.renderer, BACK_LIGHT);
 			this.realistic.resize();
+			this.scene.add(this.realistic.ground.mesh);
 			this.realistic.material.setModelRadius(this.bounds.radius);
 		}
-		this.setShadowBias();
+		this.showGeometry();
+		this.fitLight();
 		this.depthBlur = s.depthBlur;
 		const plain = new THREE.Color(s.backgroundColor);
 		if (this.realistic && this.isRealistic) {
@@ -283,7 +297,7 @@ export class Viewer {
 			this.scene.environment = garden;
 			this.scene.environmentIntensity = 0.55 * s.ambientIntensity;
 			this.scene.background = s.garden ? garden : plain;
-			this.scene.backgroundBlurriness = 0.2;
+			this.scene.backgroundBlurriness = 0.06;
 		} else {
 			this.model.material = this.material;
 			this.scene.environment = null;
@@ -324,7 +338,7 @@ export class Viewer {
 	/** Binary glTF file of the model. */
 	async glb(): Promise<Blob> {
 		// Other programs do not know the realistic shader or its attribute.
-		const geometry = this.model.geometry.clone().deleteAttribute('surface');
+		const geometry = this.plain.clone().deleteAttribute('surface');
 		const model = new THREE.Mesh(geometry, this.material);
 		const data = await new GLTFExporter().parseAsync(model, { binary: true });
 		return new Blob([data as ArrayBuffer], { type: 'model/gltf-binary' });
@@ -335,9 +349,23 @@ export class Viewer {
 		cancelAnimationFrame(this.refineRequest);
 		this.resizeObserver.disconnect();
 		this.controls.dispose();
-		this.model.geometry.dispose();
+		this.plain.dispose();
+		this.fine?.dispose();
 		this.material.dispose();
 		this.realistic?.dispose();
 		this.renderer.dispose();
 	}
+}
+
+function toGeometry(mesh: MeshArrays): THREE.BufferGeometry {
+	const geometry = new THREE.BufferGeometry();
+	geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+	geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
+	geometry.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2));
+	geometry.setAttribute('color', new THREE.BufferAttribute(mesh.colors, 3));
+	geometry.setAttribute('surface', new THREE.BufferAttribute(mesh.surfaces, 1));
+	geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+	geometry.computeBoundingBox();
+	geometry.computeBoundingSphere();
+	return geometry;
 }
