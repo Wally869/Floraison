@@ -2,11 +2,11 @@
 
 use crate::foliage::foliage;
 use crate::layout::{Blade, Layout, Stem};
-use crate::spacing::Bloom;
+use crate::spacing::Blooms;
 use crate::tree::{fallen_petals, layout_tree};
 use crate::{layout, InflorescenceParams, TreeParams};
 use floraison_components::{flower, FlowerParams};
-use floraison_core::{lerp, smoothstep, Frame, Mesh, Polyline, Vec3};
+use floraison_core::{Frame, Mesh, Polyline, Vec3};
 use std::collections::HashMap;
 
 /// Steps between a closed bud and an open flower, and up to full wilting.
@@ -28,10 +28,15 @@ pub fn assemble(
     stages: &[FlowerParams],
 ) -> Mesh {
     let open = stages.last().expect("at least one flower model");
-    let bloom = Bloom::measure(open);
+    let (distribution, wilting) = match (tree, inflorescence) {
+        (Some(tree), _) => (tree.bloom, 0.0),
+        (None, Some(params)) => (params.age_distribution, params.wilting),
+        (None, None) => (1.0, 0.0),
+    };
+    let blooms = Blooms::new(stages, inflorescence, distribution, wilting);
     let layout = match (tree, inflorescence) {
-        (Some(tree), _) => layout_tree(tree, inflorescence, &bloom),
-        (None, Some(params)) => layout(params, Some(&bloom)),
+        (Some(tree), _) => layout_tree(tree, inflorescence, &blooms),
+        (None, Some(params)) => layout(params, Some(&blooms)),
         (None, None) => {
             // The same orientation as at the end of a stem.
             let up = Frame::facing(Vec3::ZERO, Vec3::Y).matrix(1.0);
@@ -39,11 +44,6 @@ pub fn assemble(
             mesh.append_transformed(&flower::generate(open), &up);
             return mesh;
         }
-    };
-    let (distribution, wilting) = match (tree, inflorescence) {
-        (Some(tree), _) => (tree.bloom, 0.0),
-        (None, Some(params)) => (params.age_distribution, params.wilting),
-        (None, None) => (1.0, 0.0),
     };
 
     // Fewer triangles per flower when there are many flowers.
@@ -68,7 +68,6 @@ pub fn assemble(
 
     let mut flowers: HashMap<(usize, u32, u32, u32), Mesh> = HashMap::new();
     for (i, site) in layout.sites.iter().enumerate() {
-        let (age, wilt) = distribute(site.age, distribution, wilting);
         // Not in order, or neighbors on a spiral would repeat.
         let variant = (i as u32).wrapping_mul(0x9E37_79B1) >> 8;
         let variant = if count as u32 <= variants {
@@ -76,29 +75,31 @@ pub fn assemble(
         } else {
             variant % variants
         };
-        let key = if stages.len() > 1 {
-            let index = (age * stages.len() as f32) as usize;
-            (index.min(stages.len() - 1), 0, 0, variant)
-        } else {
-            let openness = smoothstep(age / 0.6);
-            let wilt = (wilt * WILT_STEPS).round() as u32;
-            (0, (openness * OPEN_STEPS).round() as u32, wilt, variant)
-        };
-        let flower = flowers.entry(key).or_insert_with(|| {
-            let mut model = stages[key.0].with_detail(detail);
-            model.diagram.jitter.seed = model.diagram.jitter.seed.wrapping_add(variant);
-            if stages.len() == 1 {
-                let (open, wilt) = (key.1 as f32 / OPEN_STEPS, key.2 as f32 / WILT_STEPS);
-                model = model.at_stage(open, wilt);
-            }
-            model.receptacle.stalk_color = stalk_color;
-            flower::generate(&model)
-        });
+        let look = blooms.look(site);
+        let step = |x: f32, steps: f32| (x * steps).round() as u32;
+        let (open, wilt) = (step(look.open, OPEN_STEPS), step(look.wilt, WILT_STEPS));
+        let flower = flowers
+            .entry((look.model, open, wilt, variant))
+            .or_insert_with(|| {
+                // A ring is few flowers, so they can have more detail.
+                let detail = if site.ring.is_some() {
+                    detail.max(0.6)
+                } else {
+                    detail
+                };
+                let mut model = blooms.model(look.model).with_detail(detail);
+                model.diagram.jitter.seed = model.diagram.jitter.seed.wrapping_add(variant);
+                if (open, wilt) != (OPEN_STEPS as u32, 0) {
+                    model = model.at_stage(open as f32 / OPEN_STEPS, wilt as f32 / WILT_STEPS);
+                }
+                model.receptacle.stalk_color = stalk_color;
+                flower::generate(&model)
+            });
         let start = mesh.vertex_count();
         mesh.append_transformed(flower, &site.frame.matrix(site.scale));
         ranges.push(start..mesh.vertex_count());
     }
-    bloom.confine(&mut mesh.positions, &ranges, &layout.sites);
+    blooms.confine(&mut mesh.positions, &ranges, &layout.sites);
 
     // The stem starts at height 0. When flowers hang lower than that, the
     // ground is lower too, and the stem must reach it.
@@ -166,17 +167,6 @@ fn stems(mesh: &mut Mesh, layout: &Layout) {
             stem.radii[(t * last as f32).round() as usize]
         });
         mesh.append(&tube.made_of(stem.surface));
-    }
-}
-
-/// Shift the natural age by the user control. Returns `(age, wilt)`.
-fn distribute(age: f32, distribution: f32, wilting: f32) -> (f32, f32) {
-    let d = distribution.clamp(0.0, 1.0) * 2.0;
-    let wilt = wilting.clamp(0.0, 1.0) * smoothstep((age - 0.6) / 0.4);
-    if d < 1.0 {
-        (age * d, wilt * d)
-    } else {
-        (lerp(age, 1.0, d - 1.0), wilt * (2.0 - d))
     }
 }
 
@@ -251,14 +241,6 @@ mod tests {
             let base = mesh.uvs.iter().take_while(|uv| uv.y == 0.0).count();
             assert!(mesh.positions[..base].iter().all(|p| out(p) < 0.12));
         }
-    }
-
-    #[test]
-    fn age_distribution_end_points() {
-        assert_eq!(distribute(0.7, 0.0, 1.0).0, 0.0);
-        assert_eq!(distribute(0.7, 0.5, 0.0), (0.7, 0.0));
-        assert_eq!(distribute(0.7, 1.0, 1.0), (1.0, 0.0));
-        assert!(distribute(1.0, 0.5, 1.0).1 > 0.99);
     }
 
     #[test]

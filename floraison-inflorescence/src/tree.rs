@@ -9,7 +9,7 @@
 
 use crate::foliage::{Base, Leaflets, Petiole};
 use crate::layout::{grow, turn_to, Blade, Layout, Site, Stem, MAX_SITES};
-use crate::spacing::{Bloom, Space};
+use crate::spacing::{Blooms, Space};
 use crate::InflorescenceParams;
 use floraison_components::PetalParams;
 use floraison_core::curve::attach;
@@ -600,7 +600,7 @@ impl Skeleton {
 pub(crate) fn layout_tree<'a>(
     tree: &'a TreeParams,
     inflorescence: Option<&'a InflorescenceParams>,
-    bloom: &Bloom,
+    blooms: &Blooms,
 ) -> Layout<'a> {
     /// Places to try for each blossom and each leaf.
     const TRIES: u32 = 4;
@@ -609,7 +609,7 @@ pub(crate) fn layout_tree<'a>(
     skeleton.wood(tree, &mut out);
 
     let size = inflorescence.map_or(1.0, |i| i.flower_size_bottom.max(i.flower_size_top));
-    let radius = (bloom.radius * tree.blossom_size * size).max(1e-3);
+    let radius = (blooms.radius() * tree.blossom_size * size).max(1e-3);
     let mut wood = Space::new(0.5 * radius + tree.trunk_width);
     for (node, r) in skeleton.nodes.iter().zip(&skeleton.radii) {
         wood.add(node.position, *r);
@@ -637,33 +637,39 @@ pub(crate) fn layout_tree<'a>(
             scale: tree.blossom_size * (1.0 + 0.2 * random.signed()),
             age: random.unit().sqrt(),
             stalk: None,
+            ring: None,
         };
         random.index += 1;
 
+        // Some contact is natural. The petals bend there.
+        let blocked = |part: &Layout| {
+            let hits = |s: &Site| {
+                let (c, r) = blooms.sphere(s);
+                c.y < 0.8 * r
+                    || !flowers.is_free(c, 0.72 * r, 0.72)
+                    || !wood.is_free(c, 0.4 * r, 1.0)
+            };
+            let count = part.sites.iter().filter(|s| hits(s)).count();
+            count as f32 / part.sites.len().max(1) as f32
+        };
         let mut part = Layout::default();
         match inflorescence {
             Some(params) => {
                 let seed = params.seed ^ (random.index << 8);
                 grow(params, site, seed, 1, &mut part);
-                bloom.make_room(&mut part, params.spacing);
+                // This is slow, so first reject a place that cannot become free.
+                if blocked(&part) > 0.3 {
+                    continue;
+                }
+                blooms.make_room(&mut part, params.spacing);
             }
-            None => part = short_stalk(site, side, bloom, tree),
+            None => part = short_stalk(site, side, blooms, tree),
         }
-        let balls: Vec<_> = part.sites.iter().map(|s| bloom.sphere(s)).collect();
-        // Some contact is natural. The petals bend there.
-        let blocked = balls
-            .iter()
-            .filter(|(c, r)| {
-                c.y < 0.8 * r
-                    || !flowers.is_free(*c, 0.72 * r, 0.72)
-                    || !wood.is_free(*c, 0.4 * r, 1.0)
-            })
-            .count();
-        if blocked * 8 > balls.len() {
+        if blocked(&part) > 0.125 {
             continue;
         }
         placed += 1;
-        for (c, r) in balls {
+        for (c, r) in part.sites.iter().map(|s| blooms.sphere(s)) {
             flowers.add(c, r);
         }
         out.stems.append(&mut part.stems);
@@ -711,9 +717,9 @@ pub(crate) fn layout_tree<'a>(
 }
 
 /// One flower on a stalk that is just long enough to clear the twig.
-fn short_stalk<'a>(site: Site, side: Vec3, bloom: &Bloom, tree: &TreeParams) -> Layout<'a> {
+fn short_stalk<'a>(site: Site<'a>, side: Vec3, blooms: &Blooms, tree: &TreeParams) -> Layout<'a> {
     let (start, end) = (site.frame.position, site.frame.direction());
-    let length = 0.5 * bloom.radius * site.scale;
+    let length = 0.5 * blooms.radius() * site.scale;
     let bend = start + side * (0.5 * length);
     let tip = bend + end * (0.6 * length);
     let points: Vec<Vec3> = (0..=4)
@@ -820,10 +826,11 @@ mod tests {
     #[test]
     fn blossoms_keep_apart() {
         let tree = TreeParams::default();
-        let bloom = Bloom::measure(&Default::default());
-        let out = layout_tree(&tree, None, &bloom);
+        let flowers = [Default::default()];
+        let blooms = Blooms::new(&flowers, None, tree.bloom, 0.0);
+        let out = layout_tree(&tree, None, &blooms);
         assert!(out.sites.len() > 50);
-        let balls: Vec<_> = out.sites.iter().map(|s| bloom.sphere(s)).collect();
+        let balls: Vec<_> = out.sites.iter().map(|s| blooms.sphere(s)).collect();
         for (i, a) in balls.iter().enumerate() {
             for b in &balls[i + 1..] {
                 assert!(a.0.distance(b.0) > 0.7 * (a.1 + b.1));

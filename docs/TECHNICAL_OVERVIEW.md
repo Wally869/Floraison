@@ -162,12 +162,14 @@ The petal bases, the tight heart of a rose, and stamens are not separated. Petal
 
 ### Inflorescence
 
-`layout.rs` has one builder for all patterns. Racemose patterns differ only in stalk length. Cymes repeat one step with the child to parent ratios. When `sub` is set, each branch end starts a nested builder.
+`layout.rs` has one builder for all patterns. Racemose patterns differ only in stalk length. Cymes repeat one step with the child to parent ratios. When `sub` is set, each branch end starts a nested builder. `sub_count_top` changes the number of flowers from the first cluster to the last one.
+
+A corymb puts the ends of its stalks evenly on a disc with a radius, a height and a dome. A ring (`RingParams`) is a circle of flowers that does not depend on the pattern. It can have its own flower model. `Blooms` holds all the flower models, so each flower gets the room for its own size.
 
 Each flower site has an age from 0 to 1. Racemose patterns open from the bottom or the edge, cymes from the center.
 
 - **Several flower models**: the age range is split into equal parts, as in the paper.
-- **One model**: `FlowerParams::at_stage` interpolates between bud, open and wilted.
+- **One model**: `FlowerParams::at_stage` interpolates between bud, open and wilted. `color_bud` sets the color of the bud.
 
 Each stalk is integrated from its direction. It leaves along the axis, turns to its down angle, then sags. The sag grows with the length to width ratio, as for a loaded beam, but it is an approximation and not a physical simulation.
 

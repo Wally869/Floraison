@@ -1,6 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { flower, inflorescence, leaves, petal, tree, tube, type PlantParams } from './params';
+import {
+	flower,
+	flowerCount,
+	flowerRing,
+	inflorescence,
+	leaves,
+	petal,
+	tree,
+	tube,
+	type PlantParams
+} from './params';
 import { presetParams, presets, type PresetId } from './presets';
 import { randomPlant, varyPlant } from './utils/random';
 import { default_params, generate, initSync } from './wasm/floraison';
@@ -39,7 +49,12 @@ describe('parameters', () => {
 	it('has the same defaults as Rust', () => {
 		const ours: PlantParams = {
 			flowers: [flower({ tube: tube() })],
-			inflorescence: inflorescence({ leaves: leaves(), bract: petal(), sub: inflorescence() }),
+			inflorescence: inflorescence({
+				leaves: leaves(),
+				bract: petal(),
+				sub: inflorescence(),
+				rings: [flowerRing()]
+			}),
 			tree: tree()
 		};
 		expect(rounded(ours)).toEqual(rounded(JSON.parse(default_params())));
@@ -69,6 +84,15 @@ describe('random plants', () => {
 			const { triangles, finite } = check({ ...presetParams(id), tree: tree() });
 			expect(finite && triangles < 1_500_000, `${id}: ${triangles}`).toBe(true);
 		}
+	});
+
+	it('counts the flowers of each layer', () => {
+		const sub = inflorescence({ branch_count: 10 });
+		const rings = [flowerRing({ count: 7 })];
+		const p = inflorescence({ branch_count: 5, sub, rings });
+		expect(flowerCount(p)).toBe(57);
+		// The clusters go from 10 flowers to 5.
+		expect(flowerCount({ ...p, rings: [], sub_count_top: 0.5 })).toBeCloseTo(38, -1);
 	});
 
 	it('vary a preset but keep its structure', () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		budFields,
 		jitterFields,
 		petalFields,
 		pistilFields,
@@ -7,7 +8,7 @@
 		stamenFields,
 		tubeFields
 	} from '$lib/fields';
-	import { inflorescence, tree, tube } from '$lib/params';
+	import { inflorescence, tree, tube, type FlowerParams } from '$lib/params';
 	import { presetGroups, presets, type PresetId } from '$lib/presets';
 	import { copy, plant } from '$lib/state.svelte';
 	import Fields from './Fields.svelte';
@@ -21,8 +22,17 @@
 
 	let selected = $state(0);
 	const flowers = $derived(plant.params.flowers);
-	const model = $derived(Math.min(selected, flowers.length - 1));
-	const flower = $derived(flowers[model]);
+	/** The rings that have their own flower, at all levels. */
+	const rings = $derived.by(() => {
+		const found: FlowerParams[] = [];
+		for (let level = plant.params.inflorescence; level; level = level.sub) {
+			for (const ring of level.rings) if (ring.flower) found.push(ring.flower);
+		}
+		return found;
+	});
+	const models = $derived([...flowers, ...rings]);
+	const model = $derived(Math.min(selected, models.length - 1));
+	const flower = $derived(models[model]);
 	const diagram = $derived(flower.diagram);
 
 	const button =
@@ -33,8 +43,9 @@
 
 	function addModel() {
 		// A copy of the current one, one step older.
-		flowers.splice(model + 1, 0, copy(flower));
-		selected = model + 1;
+		const last = Math.min(model, flowers.length - 1);
+		flowers.splice(last + 1, 0, copy(flowers[last]));
+		selected = last + 1;
 	}
 </script>
 
@@ -124,10 +135,20 @@
 			{#if flowers.length > 1}
 				<button
 					class="px-1 text-base"
-					onclick={() => flowers.splice(model, 1)}
+					onclick={() => flowers.splice(Math.min(model, flowers.length - 1), 1)}
 					aria-label="Remove this flower model">−</button
 				>
 			{/if}
+			{#each rings.keys() as i (i)}
+				{@const index = flowers.length + i}
+				<button
+					class="rounded px-2 py-0.5 {index === model ? 'bg-rose-700 text-white' : 'bg-gray-200'}"
+					title="The flower of a ring"
+					onclick={() => (selected = index)}
+				>
+					Ring{rings.length > 1 ? ` ${i + 1}` : ''}
+				</button>
+			{/each}
 		</div>
 	{/if}
 
@@ -152,6 +173,7 @@
 	</Section>
 	<Section title="Petals" open>
 		<Fields target={flower.petal} fields={petalFields} />
+		<Fields target={flower} fields={budFields} />
 	</Section>
 	<Section
 		title="Fused petals (tube)"
@@ -184,7 +206,10 @@
 		}}
 	>
 		{#if plant.params.inflorescence}
-			<InflorescenceEditor params={plant.params.inflorescence} />
+			<InflorescenceEditor
+				params={plant.params.inflorescence}
+				flower={flowers[flowers.length - 1]}
+			/>
 		{/if}
 	</Section>
 	<Section

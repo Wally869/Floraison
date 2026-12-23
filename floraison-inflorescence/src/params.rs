@@ -1,4 +1,4 @@
-use floraison_components::PetalParams;
+use floraison_components::{FlowerParams, PetalParams};
 use floraison_core::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +14,7 @@ pub enum Pattern {
     Raceme,
     /// Indeterminate: stalkless flowers along an axis.
     Spike,
-    /// Indeterminate: a raceme whose stalks all end at the same height.
+    /// Indeterminate: a raceme whose stalks all end on a flat top or a low dome.
     Corymb,
     /// Indeterminate: all stalks start at one point.
     Umbel,
@@ -46,6 +46,9 @@ pub struct InflorescenceParams {
     pub branches_per_node: u32,
     /// Rotation around the axis from one node to the next.
     pub rotation_angle: f32,
+    /// Turns the branches toward one side of the axis. 0 = all around it, 1 = all
+    /// on one side. Racemes, spikes and corymbs only.
+    pub one_sided: f32,
 
     /// Bare stem below the first node ("base length" in the paper).
     pub peduncle_length: f32,
@@ -54,9 +57,13 @@ pub struct InflorescenceParams {
     /// Down angle: from the axis direction to the branch direction.
     pub angle_bottom: f32,
     pub angle_top: f32,
+    /// For a corymb this is the radius of the flat top.
     pub branch_length_bottom: f32,
     /// For a corymb this is the height of the flat top above the axis tip.
     pub branch_length_top: f32,
+    /// How much the edge of a corymb is lower than its center, as a fraction
+    /// of the radius.
+    pub dome: f32,
     pub flower_size_bottom: f32,
     pub flower_size_top: f32,
 
@@ -108,6 +115,52 @@ pub struct InflorescenceParams {
     pub bract: Option<PetalParams>,
     /// Inflorescence at the end of each branch in place of a flower.
     pub sub: Option<Box<InflorescenceParams>>,
+    /// Number of branches of the top `sub`, compared with the bottom one. For
+    /// an umbel, the center compared with the edge.
+    pub sub_count_top: f32,
+    /// Flowers around the others that have their own count and place.
+    pub rings: Vec<RingParams>,
+}
+
+/// A circle of flowers around the axis, separate from the other branches.
+///
+/// Its place is given directly, and the stalks grow to it. An example is the
+/// circle of large sterile flowers of a lacecap hydrangea.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RingParams {
+    pub count: u32,
+    /// Distance of the flowers from the axis.
+    pub radius: f32,
+    /// Height of the flowers above the end of the axis.
+    pub height: f32,
+    /// Where the stalks start: 0 = lowest branch, 1 = end of the axis.
+    pub start: f32,
+    /// Direction of the flowers in degrees: 0 = up, 90 = outward, 180 = down.
+    pub facing: f32,
+    /// Turn of the ring around the axis, in degrees.
+    pub turn: f32,
+    pub flower_size: f32,
+    /// 0 = buds, 1 = open.
+    pub age: f32,
+    /// None = the same flower as the other branches.
+    pub flower: Option<FlowerParams>,
+}
+
+impl Default for RingParams {
+    fn default() -> Self {
+        Self {
+            count: 8,
+            radius: 3.0,
+            height: 0.5,
+            start: 0.5,
+            facing: 30.0,
+            turn: 0.0,
+            flower_size: 0.6,
+            age: 1.0,
+            flower: None,
+        }
+    }
 }
 
 impl Default for InflorescenceParams {
@@ -117,6 +170,7 @@ impl Default for InflorescenceParams {
             branch_count: 12,
             branches_per_node: 1,
             rotation_angle: 137.5,
+            one_sided: 0.0,
             peduncle_length: 4.0,
             internode_bottom: 1.2,
             internode_top: 0.5,
@@ -124,6 +178,7 @@ impl Default for InflorescenceParams {
             angle_top: 25.0,
             branch_length_bottom: 1.5,
             branch_length_top: 0.6,
+            dome: 0.15,
             flower_size_bottom: 0.6,
             flower_size_top: 0.4,
             recursion_depth: 3,
@@ -150,6 +205,8 @@ impl Default for InflorescenceParams {
             leaves: None,
             bract: None,
             sub: None,
+            sub_count_top: 1.0,
+            rings: Vec::new(),
         }
     }
 }

@@ -6,6 +6,7 @@ import {
 	petal,
 	tree,
 	type Color,
+	type FlowerParams,
 	type InflorescenceParams,
 	type Pattern,
 	type PetalParams,
@@ -214,7 +215,7 @@ function randomInflorescence(t: Tools, pattern: Pattern): InflorescenceParams {
 				internode_top: gap * 0.5,
 				angle_bottom: t.range(50, 90),
 				angle_top: t.range(15, 40),
-				branch_length_bottom: length,
+				branch_length_bottom: pattern === 'Corymb' ? t.range(1.8, 3.2) : length,
 				branch_length_top: pattern === 'Corymb' ? 1 : length * 0.3,
 				flower_size_bottom: t.range(0.4, 0.65),
 				flower_size_top: t.range(0.2, 0.35)
@@ -311,27 +312,28 @@ export function varyPlant(params: PlantParams, rng: Rng = Math.random): PlantPar
 		ruffle_amp: scale(p.ruffle_amp, 0.3),
 		color: shiftColor(p.color, shift)
 	});
+	const varyFlower = (f: FlowerParams): FlowerParams => ({
+		...f,
+		petal: vary(f.petal),
+		tube: f.tube && {
+			...f.tube,
+			length: scale(f.tube.length),
+			mouth_radius: scale(f.tube.mouth_radius),
+			color: shiftColor(f.tube.color, shift)
+		},
+		diagram: {
+			...f.diagram,
+			petal_whorls: f.diagram.petal_whorls.map((w) => ({
+				...w,
+				tilt_angle: scale(w.tilt_angle, 0.08),
+				shape: w.shape && vary(w.shape)
+			})),
+			jitter: { ...f.diagram.jitter, seed: int(1, 9999) }
+		}
+	});
 	const { inflorescence: inflo, tree } = params;
 	return {
-		flowers: params.flowers.map((f) => ({
-			...f,
-			petal: vary(f.petal),
-			tube: f.tube && {
-				...f.tube,
-				length: scale(f.tube.length),
-				mouth_radius: scale(f.tube.mouth_radius),
-				color: shiftColor(f.tube.color, shift)
-			},
-			diagram: {
-				...f.diagram,
-				petal_whorls: f.diagram.petal_whorls.map((w) => ({
-					...w,
-					tilt_angle: scale(w.tilt_angle, 0.08),
-					shape: w.shape && vary(w.shape)
-				})),
-				jitter: { ...f.diagram.jitter, seed: int(1, 9999) }
-			}
-		})),
+		flowers: params.flowers.map(varyFlower),
 		inflorescence: inflo && {
 			...inflo,
 			seed: int(1, 9999),
@@ -339,7 +341,13 @@ export function varyPlant(params: PlantParams, rng: Rng = Math.random): PlantPar
 			branch_count: Math.max(1, Math.round(scale(inflo.branch_count, 0.15))),
 			branch_length_bottom: scale(inflo.branch_length_bottom),
 			internode_bottom: scale(inflo.internode_bottom),
-			axis_bend: inflo.axis_bend + range(-0.04, 0.04)
+			axis_bend: inflo.axis_bend + range(-0.04, 0.04),
+			rings: inflo.rings.map((r) => ({
+				...r,
+				count: Math.max(1, Math.round(scale(r.count, 0.15))),
+				radius: scale(r.radius, 0.06),
+				flower: r.flower && varyFlower(r.flower)
+			}))
 		},
 		tree: tree && {
 			...tree,

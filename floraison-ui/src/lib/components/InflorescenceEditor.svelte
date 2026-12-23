@@ -2,22 +2,45 @@
 	import { camera } from '$lib/state.svelte';
 	import {
 		ageFields,
+		layerFields,
 		leafFields,
+		ringFields,
 		sketchFields,
 		naturalFields,
-		patternFields,
 		patternNames,
 		petalFields,
 		stemFields
 	} from '$lib/fields';
-	import { inflorescence, leaves, petal, type InflorescenceParams } from '$lib/params';
+	import {
+		flowerCount,
+		flowerRing,
+		inflorescence,
+		leaves,
+		petal,
+		type FlowerParams,
+		type InflorescenceParams
+	} from '$lib/params';
+	import { copy } from '$lib/state.svelte';
 	import AxisSketch from './AxisSketch.svelte';
 	import Fields from './Fields.svelte';
 	import Self from './InflorescenceEditor.svelte';
 	import Section from './Section.svelte';
 
 	/** `level` 0 is the main axis. The generator accepts 3 levels. */
-	let { params, level = 0 }: { params: InflorescenceParams; level?: number } = $props();
+	let {
+		params,
+		flower,
+		level = 0
+	}: { params: InflorescenceParams; flower: FlowerParams; level?: number } = $props();
+
+	/** How the flowers are shared between the parts. */
+	const total = $derived.by(() => {
+		const ring = params.rings.reduce((sum, r) => sum + r.count, 0);
+		const main = flowerCount({ ...params, rings: [] });
+		const parts = [params.sub ? `${main} in the clusters` : `${main} on the branches`];
+		if (ring) parts.push(`${ring} in rings`);
+		return `About ${main + ring} flowers: ${parts.join(', ')}.`;
+	});
 </script>
 
 <label class="my-1.5 flex items-center justify-between text-xs text-gray-600">
@@ -35,7 +58,56 @@
 		<input type="checkbox" bind:checked={params.top_first} />
 	</label>
 {/if}
-<Fields target={params} fields={patternFields[params.pattern]} />
+{#if level === 0 && (params.sub || params.rings.length)}
+	<p class="my-1.5 text-[11px] text-gray-500">{total}</p>
+{/if}
+<Fields target={params} fields={layerFields(params.pattern, level, params.sub !== null)} />
+
+{#if level < 2}
+	<Section
+		title={level === 0 ? 'Second layer: clusters' : 'Third layer'}
+		open={params.sub !== null}
+		enabled={params.sub !== null}
+		ontoggle={(on) =>
+			(params.sub = on
+				? inflorescence({ branch_count: 8, peduncle_length: 0.5, stem_width: 0.04 })
+				: null)}
+	>
+		{#if params.sub}
+			<Self params={params.sub} {flower} level={level + 1} />
+		{/if}
+	</Section>
+{/if}
+
+{#each params.rings as ring, i (ring)}
+	<Section title={params.rings.length > 1 ? `Ring of flowers ${i + 1}` : 'Ring of flowers'} open>
+		<Fields target={ring} fields={ringFields} />
+		<label class="my-1.5 flex items-center justify-between text-xs text-gray-600">
+			Different flower
+			<input
+				type="checkbox"
+				class="accent-rose-700"
+				checked={ring.flower !== null}
+				onchange={(e) => (ring.flower = e.currentTarget.checked ? copy(flower) : null)}
+			/>
+		</label>
+		{#if ring.flower}
+			<p class="text-[11px] text-gray-500">
+				To change it, select “Ring” in the list of flowers at the top.
+			</p>
+		{/if}
+		<button class="text-xs text-rose-700 underline" onclick={() => params.rings.splice(i, 1)}>
+			Remove this ring
+		</button>
+	</Section>
+{/each}
+<button
+	class="my-1 w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs hover:bg-gray-100"
+	title="A circle of flowers with its own count, distance and size"
+	onclick={() => params.rings.push(flowerRing())}
+>
+	+ Add a ring of flowers
+</button>
 
 <Section title="Natural variation">
 	<Fields target={params} fields={naturalFields} />
@@ -70,17 +142,3 @@
 		<Fields target={params.bract} fields={petalFields} />
 	{/if}
 </Section>
-{#if level < 2}
-	<Section
-		title="Compound: inflorescence on each branch"
-		enabled={params.sub !== null}
-		ontoggle={(on) =>
-			(params.sub = on
-				? inflorescence({ branch_count: 8, peduncle_length: 0.5, stem_width: 0.04 })
-				: null)}
-	>
-		{#if params.sub}
-			<Self params={params.sub} level={level + 1} />
-		{/if}
-	</Section>
-{/if}

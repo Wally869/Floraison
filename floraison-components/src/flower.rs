@@ -22,6 +22,8 @@ pub struct FlowerParams {
     pub sepal: PetalParams,
     /// Fused petals: a bell, a trumpet or a crown.
     pub tube: Option<TubeParams>,
+    /// Color of the petals in the bud. None = the petal color with some green.
+    pub color_bud: Option<Vec3>,
 }
 
 impl Default for FlowerParams {
@@ -50,6 +52,7 @@ impl Default for FlowerParams {
             petal: PetalParams::default(),
             sepal: PetalParams::sepal(),
             tube: None,
+            color_bud: None,
         }
     }
 }
@@ -173,6 +176,22 @@ fn petals(mesh: &mut Mesh, params: &FlowerParams, profile: &Profile) {
 
 impl FlowerParams {
     /// Apply `f` to each petal-like shape, shared or per whorl.
+    /// Mix `color` into all the petals.
+    fn tint_petals(&mut self, color: Vec3, amount: f32) {
+        let own = self.diagram.petal_whorls.iter_mut();
+        let shapes = own.filter_map(|w| w.shape.as_mut());
+        for s in shapes.chain([&mut self.petal]) {
+            s.color = s.color.lerp(color, amount);
+            for c in [&mut s.color_base, &mut s.color_edge, &mut s.color_vein] {
+                c.iter_mut().for_each(|c| *c = c.lerp(color, amount));
+            }
+        }
+        if let Some(t) = &mut self.tube {
+            t.color = t.color.lerp(color, amount);
+            t.color_throat = t.color_throat.lerp(color, amount);
+        }
+    }
+
     fn for_each_shape(&mut self, mut f: impl FnMut(&mut PetalParams)) {
         f(&mut self.petal);
         f(&mut self.sepal);
@@ -201,6 +220,15 @@ impl FlowerParams {
         let w = wilt.clamp(0.0, 1.0);
         if o < 1.0 {
             let green = Vec3::new(0.5, 0.65, 0.35);
+            let (bud, most) = self.color_bud.map_or((green, 0.45), |c| (c, 1.0));
+            p.tint_petals(bud, most * (1.0 - o));
+            let sepals = p.diagram.sepal_whorls.iter_mut();
+            for s in sepals
+                .filter_map(|w| w.shape.as_mut())
+                .chain([&mut p.sepal])
+            {
+                s.color = s.color.lerp(green, 0.45 * (1.0 - o));
+            }
             p.for_each_shape(|s| {
                 s.length *= lerp(0.45, 1.0, o);
                 s.width *= lerp(0.6, 1.0, o);
@@ -210,7 +238,6 @@ impl FlowerParams {
                 s.lateral_curve *= o;
                 s.ruffle_amp *= o;
                 s.twist *= o;
-                s.color = green.lerp(s.color, lerp(0.55, 1.0, o));
             });
             for whorl in p
                 .diagram
@@ -231,7 +258,6 @@ impl FlowerParams {
                 t.mouth_radius = lerp(t.throat_radius * 0.3, t.mouth_radius, o);
                 t.throat_radius *= lerp(0.7, 1.0, o);
                 t.rim_curl *= o;
-                t.color = green.lerp(t.color, lerp(0.5, 1.0, o));
                 if o < 0.5 {
                     // The mouth of a bud is closed.
                     t.color_inside = None;
@@ -354,6 +380,21 @@ mod tests {
         let params = FlowerParams::default();
         let low = generate(&params.with_detail(0.4)).triangle_count();
         assert!(low < generate(&params).triangle_count() / 2);
+    }
+
+    #[test]
+    fn buds_have_their_own_color() {
+        let bud = Vec3::new(0.9, 0.9, 0.2);
+        let flower = FlowerParams {
+            color_bud: Some(bud),
+            ..Default::default()
+        };
+        assert_eq!(flower.at_stage(0.0, 0.0).petal.color, bud);
+        assert_eq!(flower.at_stage(1.0, 0.0).petal.color, flower.petal.color);
+        assert_eq!(flower.at_stage(0.0, 0.0).sepal.color, {
+            let plain = FlowerParams::default();
+            plain.at_stage(0.0, 0.0).sepal.color
+        });
     }
 
     #[test]

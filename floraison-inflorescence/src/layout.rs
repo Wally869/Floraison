@@ -1,8 +1,8 @@
 //! Structure of an inflorescence, without any flower geometry.
 
 use crate::foliage::{Base, Clasp, Leaflets, Petiole};
-use crate::spacing::Bloom;
-use crate::{InflorescenceParams, Pattern};
+use crate::spacing::Blooms;
+use crate::{InflorescenceParams, Pattern, RingParams};
 use floraison_components::PetalParams;
 use floraison_core::curve::attach;
 use floraison_core::reconstruct::reconstruct;
@@ -27,13 +27,15 @@ pub struct Stem {
 
 /// A place for one flower.
 #[derive(Debug, Clone, Copy)]
-pub struct Site {
+pub struct Site<'a> {
     pub frame: Frame,
     pub scale: f32,
     /// 0 = youngest, 1 = oldest.
     pub age: f32,
     /// Index of the stalk that carries only this flower.
     pub stalk: Option<usize>,
+    /// The ring that this flower is in.
+    pub ring: Option<&'a RingParams>,
 }
 
 /// A leaf or a bract.
@@ -50,7 +52,7 @@ pub struct Blade<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct Layout<'a> {
     pub stems: Vec<Stem>,
-    pub sites: Vec<Site>,
+    pub sites: Vec<Site<'a>>,
     pub foliage: Vec<Blade<'a>>,
     /// Trunk and limbs of a tree.
     pub wood: Mesh,
@@ -58,19 +60,20 @@ pub struct Layout<'a> {
 
 /// Compute the structure for `params`, with the stem base at the origin.
 ///
-/// `bloom` is the size of an open flower. With it, flowers make room for each
+/// `blooms` has the sizes of the flowers. With it, flowers make room for each
 /// other.
-pub fn layout<'a>(params: &'a InflorescenceParams, bloom: Option<&Bloom>) -> Layout<'a> {
+pub fn layout<'a>(params: &'a InflorescenceParams, blooms: Option<&Blooms>) -> Layout<'a> {
     let mut out = Layout::default();
     let root = Site {
         frame: Frame::IDENTITY,
         scale: 1.0,
         age: 1.0,
         stalk: None,
+        ring: None,
     };
     grow(params, root, params.seed, 0, &mut out);
-    if let Some(bloom) = bloom {
-        bloom.make_room(&mut out, params.spacing);
+    if let Some(blooms) = blooms {
+        blooms.make_room(&mut out, params.spacing);
     }
     out
 }
@@ -78,7 +81,7 @@ pub fn layout<'a>(params: &'a InflorescenceParams, bloom: Option<&Bloom>) -> Lay
 /// Grow an inflorescence at `root` and add it to `out`.
 pub(crate) fn grow<'a>(
     params: &'a InflorescenceParams,
-    root: Site,
+    root: Site<'a>,
     seed: u32,
     nesting: usize,
     out: &mut Layout<'a>,
@@ -89,6 +92,7 @@ pub(crate) fn grow<'a>(
         nesting,
         seed,
         draws: 0,
+        share: 1.0,
         out,
     }
     .build();
@@ -97,11 +101,13 @@ pub(crate) fn grow<'a>(
 struct Builder<'a, 'o> {
     params: &'a InflorescenceParams,
     /// Where this inflorescence starts. `age` is that of the parent branch.
-    root: Site,
+    root: Site<'a>,
     nesting: usize,
     seed: u32,
     /// Number of random values used.
     draws: u32,
+    /// Part of the branches that this inflorescence gets.
+    share: f32,
     out: &'o mut Layout<'a>,
 }
 
@@ -112,23 +118,32 @@ struct Tip {
     stalk: Option<usize>,
 }
 
-impl Builder<'_, '_> {
+impl<'a> Builder<'a, '_> {
     fn build(&mut self) {
         let p = self.params;
-        match p.pattern {
+        let (axis, first) = match p.pattern {
             Pattern::Solitary => {
                 let axis = self.axis(p.peduncle_length);
                 let tip = axis.at(1.0);
                 let frame = Frame::facing(tip.position, tip.direction());
-                self.terminal(Tip { frame, stalk: None }, 1.0, p.flower_size_top);
+                self.terminal(Tip { frame, stalk: None }, 1.0, p.flower_size_top, 1.0);
+                (axis, 0.0)
             }
             Pattern::Umbel => self.umbel(),
             Pattern::Raceme | Pattern::Spike | Pattern::Corymb => self.racemose(),
             Pattern::Dichasium | Pattern::Drepanium => {
                 let axis = self.axis(p.peduncle_length);
                 self.cyme(axis.at(1.0), 0);
+                (axis, 1.0)
             }
+        };
+        for (i, ring) in p.rings.iter().enumerate() {
+            self.ring(ring, i as u32, &axis, first);
         }
+    }
+
+    fn count(&self) -> u32 {
+        ((self.params.branch_count as f32 * self.share).round() as u32).max(1)
     }
 
     /// Random value in `[-range, range]`, scaled by the irregularity.
@@ -288,15 +303,13 @@ impl Builder<'_, '_> {
     /// Points of a stalk in world space, and its direction at the end.
     ///
     /// The stalk leaves the axis `along` its direction and turns to that of
-    /// `start`. It then sags, wanders and follows light or gravity. `lift`
-    /// turns it up at the end, as in a corymb.
+    /// `start`. It then sags, wanders and follows light or gravity.
     fn stalk_path(
         &self,
         start: Frame,
         along: Vec3,
         length: f32,
         radius: f32,
-        lift: f32,
         wander: [Vec3; 2],
     ) -> (Vec<Vec3>, Vec3) {
         let p = self.params;
@@ -321,7 +334,6 @@ impl Builder<'_, '_> {
             let angle = d.angle_between(Vec3::NEG_Y).max(1e-3);
             d = turn_to(d, Vec3::NEG_Y, droop / angle);
             d = (d + supple * (wander[0] * (PI * t).sin() + wander[1] * t)).normalize_or(d);
-            d = turn_to(d, self.root.frame.direction(), lift * t * t);
             turn_to(d, Vec3::Y * pull.signum(), pull.abs() * t * t)
         };
         let steps = if self.nesting > 0 { 4 } else { 16 };
@@ -347,7 +359,7 @@ impl Builder<'_, '_> {
             };
         }
         let radius = self.stalk_radius(length, thickness);
-        let (points, end) = self.stalk_path(start, along, length, radius, 0.0, wander);
+        let (points, end) = self.stalk_path(start, along, length, radius, wander);
         self.emit_stalk(&points, end, radius)
     }
 
@@ -385,7 +397,9 @@ impl Builder<'_, '_> {
     }
 
     /// End of a branch: a flower, or the nested inflorescence.
-    fn terminal(&mut self, tip: Tip, age: f32, size: f32) {
+    ///
+    /// `share` is the part of the branches that a nested one gets.
+    fn terminal(&mut self, tip: Tip, age: f32, size: f32, share: f32) {
         if self.out.sites.len() >= MAX_SITES {
             return;
         }
@@ -406,6 +420,7 @@ impl Builder<'_, '_> {
                 0.6 * self.root.age + 0.4 * age
             },
             stalk: tip.stalk,
+            ring: None,
         };
         match &self.params.sub {
             Some(sub) if self.nesting + 1 < MAX_NESTING => {
@@ -416,6 +431,7 @@ impl Builder<'_, '_> {
                     nesting: self.nesting + 1,
                     seed: (noise(self.seed ^ sub.seed, self.draws) * 1e9) as i32 as u32,
                     draws: 0,
+                    share,
                     out: self.out,
                 }
                 .build()
@@ -456,10 +472,12 @@ impl Builder<'_, '_> {
         }
     }
 
-    fn umbel(&mut self) {
+    /// Returns the axis and where the first branch is on it.
+    fn umbel(&mut self) -> (Polyline, f32) {
         let p = self.params;
-        let tip = self.axis(p.peduncle_length).at(1.0);
-        let count = p.branch_count.max(1);
+        let axis = self.axis(p.peduncle_length);
+        let tip = axis.at(1.0);
+        let count = self.count();
         let cos_center = p.angle_top.to_radians().cos();
         let cos_edge = p.angle_bottom.to_radians().cos();
         // Angle between neighbors, so that the variation has the correct size.
@@ -511,15 +529,19 @@ impl Builder<'_, '_> {
             let end = self.stalk(start, tip.direction(), length, thickness);
             // Indeterminate: the outer flowers open first.
             let late = self.trend(1, tilt / PI, azimuth, 0.3);
-            self.terminal(end, t + late, size);
+            self.terminal(end, t + late, size, lerp(p.sub_count_top, 1.0, t));
         }
+        (axis, 1.0)
     }
 
-    /// Raceme, spike and corymb. They differ only in the stalk length.
-    fn racemose(&mut self) {
+    /// Raceme, spike and corymb. They differ only in the stalks.
+    ///
+    /// Returns the axis and where the first branch is on it.
+    fn racemose(&mut self) -> (Polyline, f32) {
         let p = self.params;
+        let count = self.count();
         let per_node = p.branches_per_node.max(1);
-        let nodes = p.branch_count.max(1).div_ceil(per_node);
+        let nodes = count.div_ceil(per_node);
         let along = |node: u32| node as f32 / (nodes.max(2) - 1) as f32;
 
         // Node heights from the internode lengths.
@@ -532,14 +554,12 @@ impl Builder<'_, '_> {
         let total = heights[heights.len() - 1].max(0.01);
         let axis = self.axis(total);
 
-        let up = self.root.frame.direction();
-        let top = axis.at(1.0).position + up * p.branch_length_top * self.root.scale;
         let surface = p.stem_width * self.root.scale;
 
-        for i in 0..p.branch_count.max(1) {
+        for i in 0..count {
             let node = i / per_node;
             let t = along(node);
-            if self.is_missing(p.branch_count, t) {
+            if self.is_missing(count, t) {
                 continue;
             }
             // The branches of a node are not at exactly the same height.
@@ -553,6 +573,7 @@ impl Builder<'_, '_> {
             let azimuth = p.rotation_angle.to_radians() * node as f32
                 + TAU * (i % per_node) as f32 / per_node as f32
                 + self.vary(0.5);
+            let azimuth = to_one_side(azimuth, p.one_sided);
             let tilt = lerp(p.angle_bottom, p.angle_top, t).to_radians();
             let slow = self.trend(2, t, azimuth, 0.5);
             let tilt = tilt * (1.0 + slow + self.vary(0.45));
@@ -572,7 +593,10 @@ impl Builder<'_, '_> {
                     start.position += direction * surface * 0.8;
                     self.stalk(start, base.direction(), 0.0, 0.5)
                 }
-                Pattern::Corymb => self.corymb_stalk(start, base.direction(), top),
+                Pattern::Corymb => {
+                    let out = base.rotation * attach(azimuth, PI / 2.0) * Vec3::Y;
+                    self.corymb_stalk(start, out, axis.at(1.0).position, t)
+                }
                 _ => {
                     let length = lerp(p.branch_length_bottom, p.branch_length_top, t);
                     let length = length * grown * (1.0 + self.vary(0.45));
@@ -582,37 +606,112 @@ impl Builder<'_, '_> {
             // Indeterminate: the lower flowers open first.
             let size = if p.sub.is_some() { size * grown } else { size };
             let order = if p.top_first { t } else { 1.0 - t };
-            self.terminal(end, order + late, size);
+            self.terminal(end, order + late, size, lerp(1.0, p.sub_count_top, t));
         }
+        (axis, heights[0] / total)
     }
 
-    /// A stalk that curves up and ends at the height of `top`.
-    fn corymb_stalk(&mut self, start: Frame, along: Vec3, top: Vec3) -> Tip {
-        const LIFT: f32 = 0.75;
+    /// A stalk that ends on the flat top above `tip`. `t` = 0 is the edge and
+    /// 1 the center.
+    fn corymb_stalk(&mut self, start: Frame, out: Vec3, tip: Vec3, t: f32) -> Tip {
+        let p = self.params;
         let up = self.root.frame.direction();
-        let rise = (top - start.position).dot(up) * (1.0 + self.vary(0.25));
-        if rise < 1e-4 {
-            return self.stalk(start, along, 0.0, 0.5);
-        }
+        let out = across(out, up);
+        // The square root covers the disk evenly.
+        let place = (1.0 - t).max(0.0).sqrt();
+        let azimuth = out.z.atan2(out.x);
+        let slow = self.trend(0, 0.5, azimuth, 0.35);
+        let radius = p.branch_length_bottom * place * (1.0 + slow + self.vary(0.12));
+        let drop = p.dome * p.branch_length_bottom * place * place;
+        let height = p.branch_length_top * (1.0 + self.vary(0.2)) - drop;
+        let end = tip + (up * height + out * radius) * self.root.scale;
+        // Perpendicular to the dome, and a little more open.
+        let lean = (2.0 * p.dome * place).atan() + 0.2 * place;
+        let direction = up * lean.cos() + out * lean.sin();
+        let direction = turn_to(direction, up * p.tropism.signum(), p.tropism.abs());
+        self.stalk_to(start, end, direction)
+    }
+
+    /// A stalk from `start` to the point `end`, where it has a `direction`.
+    fn stalk_to(&mut self, start: Frame, end: Vec3, direction: Vec3) -> Tip {
         let wander = self.stalk_wander();
-        let mut length = rise;
-        let mut radius = self.stalk_radius(length, 0.5);
-        let (mut points, mut end) = self.stalk_path(start, along, length, radius, LIFT, wander);
-        for _ in 0..6 {
-            // The shape changes with the length, so approach it in steps.
-            let height = (points[points.len() - 1] - start.position).dot(up);
-            length = (length * rise / height.max(0.3 * length)).min(2.5 * rise);
-            radius = self.stalk_radius(length, 0.5);
-            (points, end) = self.stalk_path(start, along, length, radius, LIFT, wander);
+        let (a, d) = (start.position, start.direction());
+        let length = a.distance(end);
+        if length < 1e-4 {
+            return Tip {
+                frame: Frame::facing(end, direction),
+                stalk: None,
+            };
         }
-        self.emit_stalk(&points, end, radius)
+        let steps = if self.nesting > 0 { 5 } else { 14 };
+        let points: Vec<Vec3> = (0..=steps)
+            .map(|i| {
+                let t = i as f32 / steps as f32;
+                let s = 1.0 - t;
+                // Cubic Bezier curve.
+                let b = a + d * (length * 0.36);
+                let c = end - direction * (length * 0.36);
+                let p = a * s * s * s + (b * s + c * t) * 3.0 * s * t + end * t * t * t;
+                p + (wander[0] * s + wander[1] * t) * (0.5 * length * s * t)
+            })
+            .collect();
+        let radius = self.stalk_radius(length, 0.5);
+        self.emit_stalk(&points, direction, radius)
+    }
+
+    /// `first` is the place of the lowest branch on the `axis`.
+    fn ring(&mut self, ring: &'a RingParams, index: u32, axis: &Polyline, first: f32) {
+        let tip = axis.at(1.0);
+        let up = if self.nesting == 0 {
+            // A bent stem still carries it at its end.
+            tip.direction()
+        } else {
+            self.root.frame.direction()
+        };
+        let count = ring.count.min(200);
+        let gap = TAU / count.max(1) as f32;
+        for i in 0..count {
+            if self.out.sites.len() >= MAX_SITES {
+                return;
+            }
+            let base = axis.at(lerp(first, 1.0, ring.start.clamp(0.0, 1.0)));
+            let azimuth =
+                ring.turn.to_radians() + 0.7 * index as f32 + gap * i as f32 + self.vary(0.5) * gap;
+            let out = across(base.rotation * attach(azimuth, PI / 2.0) * Vec3::Y, up);
+            let radius = ring.radius * (1.0 + self.vary(0.3));
+            let height = ring.height + self.vary(0.3) * ring.radius;
+            let end = tip.position + (up * height + out * radius) * self.root.scale;
+            let lean = ring.facing.to_radians() + self.vary(0.8);
+            let side = up.cross(out) * self.vary(0.6);
+            let direction = (up * lean.cos() + out * lean.sin() + side).normalize_or(up);
+            // The stalk leaves the stem halfway between it and the flower.
+            let toward = (end - base.position).normalize_or(up);
+            let leave = (base.direction() + toward).normalize_or(toward);
+            let start = Frame::facing(base.position, leave);
+            let Tip { frame, stalk } = self.stalk_to(start, end, direction);
+            let size = ring.flower_size * (1.0 + self.vary(0.25));
+            self.out.sites.push(Site {
+                frame,
+                scale: size * self.root.scale,
+                age: ring.age.clamp(0.0, 1.0),
+                stalk,
+                ring: Some(ring),
+            });
+        }
     }
 
     /// Dichasium and drepanium: a terminal flower, then one or two branches
     /// with the parameters scaled by the child to parent ratios.
     fn cyme(&mut self, node: Frame, level: u32) {
         let p = self.params;
+        // Each level of a dichasium doubles the flowers.
+        let fewer = if p.pattern == Pattern::Dichasium {
+            -self.share.max(0.01).log2()
+        } else {
+            (1.0 - self.share) * p.recursion_depth as f32
+        };
         let levels = p.recursion_depth.min(MAX_LEVELS);
+        let levels = levels.saturating_sub(fewer.max(0.0).round() as u32);
         let power = level as i32;
         let thickness = 0.65 * 0.85f32.powi(power);
 
@@ -621,7 +720,7 @@ impl Builder<'_, '_> {
         let size = p.flower_size_bottom * p.size_ratio.powi(power);
         let head = p.head_length * p.head_ratio.powi(power) * (1.0 + self.vary(0.3));
         let head = self.stalk(node, node.direction(), head, thickness);
-        self.terminal(head, age, size);
+        self.terminal(head, age, size, 1.0);
         if level >= levels {
             return;
         }
@@ -662,6 +761,18 @@ impl Builder<'_, '_> {
     }
 }
 
+/// The part of `d` that is perpendicular to `up`, as a unit vector.
+/// Turn an azimuth toward the front of the axis (+Z).
+fn to_one_side(azimuth: f32, amount: f32) -> f32 {
+    let front = PI / 2.0;
+    let from_front = (azimuth - front + PI).rem_euclid(TAU) - PI;
+    front + from_front * (1.0 - amount.clamp(0.0, 1.0))
+}
+
+fn across(d: Vec3, up: Vec3) -> Vec3 {
+    (d - up * d.dot(up)).normalize_or(up.any_orthonormal_vector())
+}
+
 /// Turn unit vector `d` toward `target` by the fraction `k` of their angle.
 pub(crate) fn turn_to(d: Vec3, target: Vec3, k: f32) -> Vec3 {
     if k <= 0.0 {
@@ -686,8 +797,19 @@ mod tests {
     }
 
     /// Flower sites of parameters that do not outlive the call.
-    fn sites(params: InflorescenceParams) -> Vec<Site> {
-        layout(&params, None).sites
+    fn sites(params: InflorescenceParams) -> Vec<Site<'static>> {
+        layout(Box::leak(Box::new(params)), None).sites
+    }
+
+    #[test]
+    fn one_sided_raceme_faces_the_front() {
+        let p = InflorescenceParams {
+            branch_count: 30,
+            one_sided: 0.6,
+            spacing: 0.0,
+            ..Default::default()
+        };
+        assert!(sites(p).iter().all(|s| s.frame.direction().z > -0.1));
     }
 
     #[test]
@@ -736,11 +858,77 @@ mod tests {
 
     #[test]
     fn corymb_has_a_flat_top() {
-        let l = sites(params(Pattern::Corymb));
+        let l = sites(InflorescenceParams {
+            branch_count: 60,
+            branch_length_bottom: 2.0,
+            dome: 0.0,
+            ..params(Pattern::Corymb)
+        });
         let heights: Vec<f32> = l.iter().map(|s| s.frame.position.y).collect();
         for h in &heights {
             assert!((h - heights[0]).abs() < 1e-3, "{heights:?}");
         }
+        // The length sets the radius, and the disk is covered evenly.
+        let out = |s: &Site| s.frame.position.x.hypot(s.frame.position.z);
+        let edge = l.iter().map(out).fold(0.0, f32::max);
+        assert!((edge - 2.0).abs() < 1e-3, "{edge}");
+        let inside = l.iter().filter(|s| out(s) < 2.0 * 0.5f32.sqrt()).count();
+        assert!((27..=33).contains(&inside), "{inside}");
+    }
+
+    #[test]
+    fn a_dome_is_lower_at_the_edge() {
+        let l = sites(InflorescenceParams {
+            branch_length_bottom: 2.0,
+            dome: 0.4,
+            ..params(Pattern::Corymb)
+        });
+        let drop = l[l.len() - 1].frame.position.y - l[0].frame.position.y;
+        assert!((drop - 0.8).abs() < 1e-3, "{drop}");
+    }
+
+    #[test]
+    fn a_ring_has_its_own_count_and_place() {
+        for pattern in [Pattern::Corymb, Pattern::Umbel, Pattern::Solitary] {
+            let alone = params(pattern);
+            let ring = RingParams {
+                count: 7,
+                radius: 4.0,
+                height: 1.5,
+                facing: 90.0,
+                ..Default::default()
+            };
+            let both = InflorescenceParams {
+                rings: vec![ring],
+                ..alone.clone()
+            };
+            let (alone, both) = (sites(alone), sites(both));
+            assert_eq!(both.len(), alone.len() + 7);
+            let top = both[alone.len()].frame.position.y;
+            for (i, site) in both.iter().enumerate() {
+                assert_eq!(site.ring.is_some(), i >= alone.len());
+                if i < alone.len() {
+                    // The other flowers stay where they are.
+                    assert_eq!(site.frame.position, alone[i].frame.position);
+                    continue;
+                }
+                let (p, d) = (site.frame.position, site.frame.direction());
+                assert!((p.x.hypot(p.z) - 4.0).abs() < 1e-3 && (p.y - top).abs() < 1e-3);
+                assert!(d.dot(Vec3::new(p.x, 0.0, p.z).normalize()) > 0.99);
+            }
+        }
+    }
+
+    #[test]
+    fn branches_at_the_top_can_have_fewer_flowers() {
+        let mut p = params(Pattern::Raceme);
+        p.branch_count = 3;
+        p.sub_count_top = 0.25;
+        p.sub = Some(Box::new(InflorescenceParams {
+            branch_count: 8,
+            ..params(Pattern::Raceme)
+        }));
+        assert_eq!(sites(p).len(), 8 + 5 + 2);
     }
 
     #[test]
@@ -836,7 +1024,7 @@ mod tests {
                     irregularity: 0.5,
                     ..params(pattern)
                 };
-                layout(&p, None).sites
+                sites(p)
             };
             let mut before = grown(0.0);
             for i in 1..60 {
@@ -900,6 +1088,7 @@ mod tests {
                 nesting: 0,
                 seed: 3,
                 draws: 0,
+                share: 1.0,
                 out: &mut Layout::default(),
             }
             .trend(0, t, 0.0, 1.0)

@@ -34,6 +34,19 @@ const chain = (p: Partial<InflorescenceParams>) =>
 		...p
 	});
 
+const { cherry } = singleFlowers;
+/** Nearly white flowers from pink buds. */
+const yoshino = {
+	...cherry.flower,
+	petal: { ...cherry.flower.petal, color: hex('#fdf3f6'), color_base: hex('#f6c3d3') },
+	color_bud: hex('#ec7fa6')
+};
+const pinkCherry = {
+	...cherry.flower,
+	petal: { ...cherry.flower.petal, color: hex('#f9bccf'), color_base: hex('#ee86a8') },
+	color_bud: hex('#dc3f74')
+};
+
 /** Flower of the pea family: a banner, and wings that hide the keel. */
 const pea = (banner: string, wing: string, eye: string) =>
 	build({
@@ -73,20 +86,20 @@ export const trees = {
 		name: 'Cherry tree',
 		species: 'Prunus × yedoensis',
 		group: 'Trees and shrubs',
-		flower: singleFlowers.cherry.flower,
+		flower: yoshino,
 		inflorescence: cluster(3, 1.6, '#7c7a45', -0.2),
 		tree: tree({
 			crown: 'Umbrella',
 			height: 24,
-			crown_radius: 13,
-			trunk: 0.22,
+			crown_radius: 14,
+			trunk: 0.18,
 			gnarl: 0.45,
 			density: 750,
 			trunk_width: 0.95,
 			bark_color: hex('#4a3a36'),
-			blossoms: 300,
+			blossoms: 380,
 			blossom_size: 0.36,
-			leaf_count: 90,
+			leaf_count: 40,
 			leaf: { length: 0.9, width: 0.4, color: hex('#8d6b3c') },
 			fallen_petals: 350
 		})
@@ -95,7 +108,7 @@ export const trees = {
 		name: 'Weeping cherry',
 		species: 'Prunus pendula',
 		group: 'Trees and shrubs',
-		flower: singleFlowers.cherry.flower,
+		flower: pinkCherry,
 		tree: tree({
 			crown: 'Umbrella',
 			height: 24,
@@ -130,31 +143,31 @@ export const trees = {
 				tip_curl: -0.12,
 				cup: 0.3,
 				resolution: 14,
-				color: hex('#fbeef2'),
-				color_base: hex('#b93f7c'),
-				base_extent: 0.65,
-				color_vein: hex('#d987ac')
+				color: hex('#fdf3f6'),
+				color_base: hex('#d5488c'),
+				base_extent: 0.85,
+				color_vein: hex('#e79bbd')
 			},
 			stamen: { filament_length: 0.3, anther_length: 0.35, anther_color: hex('#b0486f') },
 			pistil: { length: 1, base_radius: 0.18, tip_radius: 0.08, color: hex('#9bb060') },
 			receptacle: { color: hex('#6b5a3a') }
 		}),
 		tree: tree({
-			crown: 'Vase',
+			crown: 'Round',
 			height: 20,
-			crown_radius: 9,
+			crown_radius: 9.5,
 			trunk: 0.12,
-			stems: 2,
-			density: 320,
+			stems: 3,
+			density: 420,
 			tropism: 0.25,
 			trunk_width: 0.55,
 			twig_width: 0.07,
 			bark_color: hex('#7a6f67'),
-			blossoms: 190,
-			blossom_size: 0.42,
+			blossoms: 260,
+			blossom_size: 0.46,
 			blossom_tropism: 0.75,
 			bloom: 0.75,
-			leaf_count: 60,
+			leaf_count: 20,
 			leaf: { length: 1, width: 0.5, color: hex('#94ad5a') },
 			fallen_petals: 60
 		})
@@ -163,15 +176,15 @@ export const trees = {
 		name: 'Wisteria tree',
 		species: 'Wisteria sinensis',
 		group: 'Trees and shrubs',
-		flower: pea('#a78be0', '#6e4fbf', '#efe6b0'),
+		flower: { ...pea('#b9a0ea', '#8a66d6', '#f4ecc0'), color_bud: hex('#8c6bcb') },
 		inflorescence: chain({
-			branch_count: 26,
-			internode_bottom: 0.8,
-			internode_top: 0.46,
-			branch_length_bottom: 1.3,
+			branch_count: 44,
+			internode_bottom: 0.5,
+			internode_top: 0.3,
+			branch_length_bottom: 1.1,
 			branch_length_top: 0.4,
-			flower_size_bottom: 0.85,
-			flower_size_top: 0.45,
+			flower_size_bottom: 1.0,
+			flower_size_top: 0.5,
 			stem_color: hex('#7f8f52')
 		}),
 		tree: tree({
@@ -183,10 +196,10 @@ export const trees = {
 			gnarl: 0.75,
 			trunk_width: 0.8,
 			bark_color: hex('#6d5c4c'),
-			blossoms: 70,
-			blossom_size: 0.36,
+			blossoms: 62,
+			blossom_size: 0.42,
 			blossom_tropism: -0.95,
-			leaf_count: 170,
+			leaf_count: 150,
 			leaflets: 11,
 			leaf: { length: 0.95, width: 0.36, color: hex('#8aa84f') },
 			fallen_petals: 150
@@ -196,15 +209,15 @@ export const trees = {
 		name: 'Golden chain tree',
 		species: 'Laburnum anagyroides',
 		group: 'Trees and shrubs',
-		flower: pea('#ffd21f', '#f7b500', '#d98a00'),
+		flower: { ...pea('#fbdc26', '#f6cf1a', '#d9a21a'), color_bud: hex('#cdd05a') },
 		inflorescence: chain({
-			branch_count: 18,
-			internode_bottom: 0.95,
-			internode_top: 0.55,
-			branch_length_bottom: 1.6,
+			branch_count: 32,
+			internode_bottom: 0.6,
+			internode_top: 0.36,
+			branch_length_bottom: 1.3,
 			branch_length_top: 0.5,
-			flower_size_bottom: 0.75,
-			flower_size_top: 0.4,
+			flower_size_bottom: 1.0,
+			flower_size_top: 0.5,
 			stem_color: hex('#8fa048')
 		}),
 		tree: tree({
@@ -216,7 +229,7 @@ export const trees = {
 			trunk_width: 0.55,
 			bark_color: hex('#5e5a41'),
 			blossoms: 110,
-			blossom_size: 0.33,
+			blossom_size: 0.38,
 			blossom_tropism: -0.95,
 			leaf_count: 420,
 			leaflets: 3,
@@ -308,7 +321,7 @@ export const trees = {
 			tropism: 0.2,
 			trunk_width: 0.24,
 			bark_color: hex('#56703a'),
-			blossoms: 36,
+			blossoms: 44,
 			blossom_size: 0.38,
 			blossom_tropism: 0.35,
 			bloom: 0.75,
@@ -332,8 +345,8 @@ export const trees = {
 			angle_bottom: 80,
 			branch_length_bottom: 1.7,
 			branch_length_top: 0.3,
-			flower_size_bottom: 0.5,
-			flower_size_top: 0.35,
+			flower_size_bottom: 0.62,
+			flower_size_top: 0.42,
 			stem_color: hex('#7c8a55')
 		}),
 		tree: tree({
@@ -349,7 +362,7 @@ export const trees = {
 			blossom_size: 0.42,
 			blossom_tropism: 0.7,
 			leaf_count: 900,
-			leaf: { length: 1.5, width: 1, widest: 0.3, color: hex('#4a7d3a') },
+			leaf: { length: 1.5, width: 1, widest: 0.3, heart: 0.14, color: hex('#4a7d3a') },
 			fallen_petals: 0
 		})
 	},

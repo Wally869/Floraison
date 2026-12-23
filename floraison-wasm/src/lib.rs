@@ -2,7 +2,7 @@
 
 use floraison_components::{FlowerParams, PetalParams, TubeParams};
 use floraison_core::{Mesh, Vec3};
-use floraison_inflorescence::{assemble, InflorescenceParams, LeafParams, TreeParams};
+use floraison_inflorescence::{assemble, InflorescenceParams, LeafParams, RingParams, TreeParams};
 use js_sys::{Float32Array, Uint32Array, Uint8Array};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -58,6 +58,7 @@ pub fn default_params() -> String {
             leaves: Some(LeafParams::default()),
             bract: Some(PetalParams::default()),
             sub: Some(Box::default()),
+            rings: vec![RingParams::default()],
             ..Default::default()
         }),
         tree: Some(TreeParams::default()),
