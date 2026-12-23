@@ -345,8 +345,8 @@ impl Walls {
             reach,
             angles: vec![f32::INFINITY; AZIMUTHS * DISTANCES],
         };
-        for t in petals.indices.chunks_exact(3) {
-            let [a, b, c] = [t[0], t[1], t[2]].map(|i| petals.positions[i as usize]);
+        for t in petals.indices.as_chunks::<3>().0 {
+            let [a, b, c] = t.map(|i| petals.positions[i as usize]);
             let near = [a, b, c]
                 .iter()
                 .map(|p| p.distance(walls.center))
