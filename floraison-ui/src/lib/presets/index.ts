@@ -11,11 +11,8 @@ export type PresetId = keyof typeof presets;
 
 /** Presets by group, in display order. */
 export const presetGroups = Object.entries(presets as Record<PresetId, Preset>).reduce(
-	(groups, [id, preset]) => {
-		const list = groups.get(preset.group) ?? [];
-		groups.set(preset.group, [...list, { id: id as PresetId, name: preset.name }]);
-		return groups;
-	},
+	(groups, [id, { group, name }]) =>
+		groups.set(group, [...(groups.get(group) ?? []), { id: id as PresetId, name }]),
 	new Map<Preset['group'], { id: PresetId; name: string }[]>()
 );
 

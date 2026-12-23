@@ -1,8 +1,10 @@
 <script lang="ts">
 	/** Editor for the whorls of one organ type. */
 	import { petalFields } from '$lib/fields';
-	import { whorl as newWhorl, type Arrangement, type PetalParams, type Whorl } from '$lib/params';
+	import { whorl as newWhorl, type PetalParams, type Whorl } from '$lib/params';
 	import { copy } from '$lib/state.svelte';
+	import Check from './Check.svelte';
+	import Choice from './Choice.svelte';
 	import Fields from './Fields.svelte';
 	import Section from './Section.svelte';
 	import Slider from './Slider.svelte';
@@ -16,7 +18,11 @@
 	let { title, whorls, shape }: Props = $props();
 
 	const RAD = Math.PI / 180;
-	const patternOf = (a: Arrangement) => (typeof a === 'string' ? a : 'CustomOffset');
+	const arrangements = {
+		EvenlySpaced: 'Evenly spaced',
+		GoldenSpiral: 'Golden spiral',
+		CustomOffset: 'Fixed step'
+	};
 
 	const isRegion = (w: Whorl) => w.indefinite || w.inner_radius !== null;
 	function setRegion(w: Whorl, region: boolean) {
@@ -57,21 +63,14 @@
 		/>
 		<Slider label="Scale" min={0.1} max={2} step={0.01} bind:value={whorl.scale} />
 
-		<label class="my-1.5 flex items-center justify-between text-xs text-gray-600">
-			Arrangement
-			<select
-				class="rounded border border-gray-300 px-1 py-0.5"
-				value={patternOf(whorl.pattern)}
-				onchange={(e) => {
-					const v = e.currentTarget.value;
-					whorl.pattern = v === 'CustomOffset' ? { CustomOffset: 60 * RAD } : (v as 'EvenlySpaced');
-				}}
-			>
-				<option value="EvenlySpaced">Evenly spaced</option>
-				<option value="GoldenSpiral">Golden spiral</option>
-				<option value="CustomOffset">Fixed step</option>
-			</select>
-		</label>
+		<Choice
+			label="Arrangement"
+			names={arrangements}
+			bind:value={
+				() => (typeof whorl.pattern === 'string' ? whorl.pattern : 'CustomOffset'),
+				(v) => (whorl.pattern = v === 'CustomOffset' ? { CustomOffset: 60 * RAD } : v)
+			}
+		/>
 		{#if typeof whorl.pattern === 'object'}
 			{@const step = whorl.pattern}
 			<Slider
@@ -84,20 +83,12 @@
 			/>
 		{/if}
 
-		<label class="my-1.5 flex items-center gap-2 text-xs text-gray-600">
-			<input
-				type="checkbox"
-				class="accent-rose-700"
-				checked={isRegion(whorl)}
-				onchange={(e) => setRegion(whorl, e.currentTarget.checked)}
-			/>
-			Fill a region, not one circle
-		</label>
+		<Check
+			label="Fill a region, not one circle"
+			bind:checked={() => isRegion(whorl), (on) => setRegion(whorl, on)}
+		/>
 		{#if isRegion(whorl)}
-			<label class="my-1.5 flex items-center gap-2 text-xs text-gray-600">
-				<input type="checkbox" class="accent-rose-700" bind:checked={whorl.indefinite} />
-				Indefinite (∞): as many as fit
-			</label>
+			<Check label="Indefinite (∞): as many as fit" bind:checked={whorl.indefinite} />
 			<Slider
 				label="Inner radius"
 				min={0}

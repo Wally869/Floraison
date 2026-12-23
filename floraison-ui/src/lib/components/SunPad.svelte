@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** The sky from above. Drag the sun: the center is overhead, the edge is low. */
 	import { MIN_SUN_HEIGHT, type SunPlace } from '$lib/state.svelte';
+	import { isDrag, placeIn } from '$lib/utils/pointer';
 	import Slider from './Slider.svelte';
 
 	let { sun }: { sun: SunPlace } = $props();
@@ -13,13 +14,8 @@
 	const y = $derived(far * Math.cos(radians));
 
 	function drag(e: PointerEvent & { currentTarget: SVGElement }) {
-		if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId);
-		else if (!e.buttons) return;
-		const r = e.currentTarget.getBoundingClientRect();
-		const [px, py] = [
-			((e.clientX - r.left) / r.width - 0.5) * 100,
-			((e.clientY - r.top) / r.height - 0.5) * 100
-		];
+		if (!isDrag(e)) return;
+		const [px, py] = placeIn(e.currentTarget, e).map((c) => 100 * (c - 0.5));
 		const distance = Math.min(Math.hypot(px, py) / R, 1);
 		sun.height = Math.round(90 - distance * range);
 		sun.angle = (Math.round((Math.atan2(px, py) * 180) / Math.PI) + 360) % 360;

@@ -9,7 +9,7 @@
 
 import type { MeshArrays } from '$lib/workers/generation.worker';
 
-export interface FineMesh extends MeshArrays {
+interface FineMesh extends MeshArrays {
 	/** For each vertex: random number, and width / length (negative for a closed tube). */
 	organs: Float32Array;
 }
@@ -86,6 +86,8 @@ const catmullRom = (t: number) => [
 	0.5 * (t + 4 * t * t - 3 * t * t * t),
 	0.5 * (-t * t + t * t * t)
 ];
+const entries = Object.entries as <K extends string, V>(o: Record<K, V>) => [K, V][];
+
 const linear = (t: number) => [0, 1 - t, t, 0];
 
 export function refine(mesh: MeshArrays): FineMesh {
@@ -123,11 +125,10 @@ export function refine(mesh: MeshArrays): FineMesh {
 		gridOf.fill(index, g.start, g.end);
 		shift[index] = first - g.start;
 		if (g.factor === 1) {
-			fine.positions.set(mesh.positions.subarray(3 * g.start, 3 * g.end), 3 * out);
-			fine.normals.set(mesh.normals.subarray(3 * g.start, 3 * g.end), 3 * out);
-			fine.colors.set(mesh.colors.subarray(3 * g.start, 3 * g.end), 3 * out);
-			fine.uvs.set(mesh.uvs.subarray(2 * g.start, 2 * g.end), 2 * out);
-			fine.surfaces.set(mesh.surfaces.subarray(g.start, g.end), out);
+			const sizes = { positions: 3, normals: 3, colors: 3, uvs: 2, surfaces: 1 } as const;
+			for (const [name, n] of entries(sizes)) {
+				fine[name].set(mesh[name].subarray(n * g.start, n * g.end), n * out);
+			}
 			out += g.end - g.start;
 		} else {
 			const [cols, rows] = [g.cols * g.factor, g.rows * g.factor];

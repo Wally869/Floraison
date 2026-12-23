@@ -6,6 +6,7 @@
 	 */
 	import type { FlowerParams, Whorl } from '$lib/params';
 	import { rgbToHex } from '$lib/utils/colors';
+	import { placeIn } from '$lib/utils/pointer';
 
 	let { flower }: { flower: FlowerParams } = $props();
 
@@ -69,9 +70,7 @@
 	let drag: { whorl: Whorl; radius: number; angle: number } | null = null;
 
 	function polar(event: PointerEvent) {
-		const box = svg.getBoundingClientRect();
-		const x = ((event.clientX - box.left) / box.width - 0.5) * 200;
-		const y = ((event.clientY - box.top) / box.height - 0.5) * 200;
+		const [x, y] = placeIn(svg, event).map((c) => 200 * (c - 0.5));
 		return { radius: Math.hypot(x, y) / R, angle: Math.atan2(-y, -x) };
 	}
 

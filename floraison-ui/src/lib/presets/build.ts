@@ -22,7 +22,6 @@ import {
 	type TubeParams,
 	type Whorl
 } from '../params';
-import { hexToRgb } from '../utils/colors';
 
 export interface Preset {
 	name: string;
@@ -43,7 +42,7 @@ export interface Preset {
 	tree?: TreeParams;
 }
 
-export const hex = (value: string): Color => hexToRgb(value);
+export { hexToRgb as hex } from '../utils/colors';
 
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 

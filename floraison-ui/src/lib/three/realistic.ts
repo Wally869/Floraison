@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { Ground } from './ground';
 import { PlantMaterial } from './plantMaterial';
-import { Tissue } from './tissue';
+import { bake, Tissue } from './tissue';
 
 const PASSES = 96;
 /** The first passes are too rough to show. */
@@ -127,31 +127,26 @@ class Garden {
 	private sample(count: number): SkySample[] {
 		const [width, height] = [64, 32];
 		const map = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType });
-		const flat = new FullScreenQuad(
-			new THREE.ShaderMaterial({
-				uniforms: this.uniforms,
-				vertexShader: `varying vec3 vDirection; varying vec2 vPlace;
-					void main() { vPlace = uv; vDirection = vec3( 0.0 ); gl_Position = vec4( position.xy, 0.0, 1.0 ); }`,
-				fragmentShader: GARDEN_FRAGMENT.replace(
-					'varying vec3 vDirection;',
-					'varying vec2 vPlace;'
-				).replace(
-					'normalize( vDirection )',
-					`vec3(
-						sin( vPlace.y * 3.14159265 ) * cos( vPlace.x * 6.2831853 ),
-						- cos( vPlace.y * 3.14159265 ),
-						sin( vPlace.y * 3.14159265 ) * sin( vPlace.x * 6.2831853 ) )`
-				)
-			})
-		);
-		this.renderer.setRenderTarget(map);
-		flat.render(this.renderer);
+		const material = new THREE.ShaderMaterial({
+			uniforms: this.uniforms,
+			vertexShader: `varying vec3 vDirection; varying vec2 vPlace;
+				void main() { vPlace = uv; vDirection = vec3( 0.0 ); gl_Position = vec4( position.xy, 0.0, 1.0 ); }`,
+			fragmentShader: GARDEN_FRAGMENT.replace(
+				'varying vec3 vDirection;',
+				'varying vec2 vPlace;'
+			).replace(
+				'normalize( vDirection )',
+				`vec3(
+					sin( vPlace.y * 3.14159265 ) * cos( vPlace.x * 6.2831853 ),
+					- cos( vPlace.y * 3.14159265 ),
+					sin( vPlace.y * 3.14159265 ) * sin( vPlace.x * 6.2831853 ) )`
+			)
+		});
+		bake(this.renderer, map, material);
+		material.dispose();
 		const pixels = new Float32Array(width * height * 4);
 		this.renderer.readRenderTargetPixels(map, 0, 0, width, height, pixels);
-		this.renderer.setRenderTarget(null);
 		map.dispose();
-		(flat.material as THREE.Material).dispose();
-		flat.dispose();
 
 		const cellAngle = ((2 * Math.PI) / width) * (Math.PI / height);
 		const sums: number[] = [];

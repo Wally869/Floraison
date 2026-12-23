@@ -3,6 +3,8 @@
 	 * Draw the main axis as one 2D stroke (paper section 6.2), as seen from the
 	 * camera. The size of the drawing has no effect, only its shape.
 	 */
+	import { placeIn } from '$lib/utils/pointer';
+
 	type Point = [number, number];
 	interface Props {
 		stroke: Point[];
@@ -22,11 +24,8 @@
 
 	function add(event: PointerEvent) {
 		if (!drawing) return;
-		const box = svg.getBoundingClientRect();
-		const point: Point = [
-			((event.clientX - box.left) / box.width) * SIZE,
-			(1 - (event.clientY - box.top) / box.height) * SIZE
-		];
+		const [x, y] = placeIn(svg, event);
+		const point: Point = [x * SIZE, (1 - y) * SIZE];
 		const last = drawing.at(-1);
 		if (!last || Math.hypot(point[0] - last[0], point[1] - last[1]) > 3) drawing.push(point);
 	}

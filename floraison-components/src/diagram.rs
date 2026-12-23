@@ -29,7 +29,7 @@ pub enum Arrangement {
 /// The `inner_*` fields describe the innermost organ. Between it and the
 /// outermost one, values change linearly. Without them the whorl is a ring.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct Whorl {
     pub count: u32,
     /// Ignore `count` and fill the region with as many organs as fit, as the
@@ -71,7 +71,7 @@ impl Default for Whorl {
 
 /// Random variation of the organ placement.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct Jitter {
     /// Offset along the receptacle, in diagram radius units.
     pub position: f32,
@@ -108,7 +108,7 @@ impl Jitter {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct FloralDiagram {
     pub pistil_whorls: Vec<Whorl>,
     pub stamen_whorls: Vec<Whorl>,
@@ -118,14 +118,19 @@ pub struct FloralDiagram {
 }
 
 impl Whorl {
+    /// Attachment radius of the innermost organ.
+    pub fn inner(&self) -> f32 {
+        let default = if self.indefinite { 0.0 } else { self.radius };
+        self.inner_radius.unwrap_or(default)
+    }
+
     /// Number of organs on `profile`. `footprint` is the organ width at its
     /// attachment and is only used by an indefinite whorl.
     pub fn resolved_count(&self, profile: &Profile, footprint: f32) -> u32 {
         if !self.indefinite {
             return self.count;
         }
-        let inner = self.inner_radius.unwrap_or(0.0);
-        let area = (profile.area_at(self.radius) - profile.area_at(inner)).abs();
+        let area = (profile.area_at(self.radius) - profile.area_at(self.inner())).abs();
         // 0.82 is the packing density of a golden spiral of discs.
         let organ = PI * 0.25 * (footprint * self.scale).max(1e-3).powi(2);
         ((0.82 * area / organ) as u32).clamp(1, MAX_FILL)
@@ -144,9 +149,7 @@ impl Whorl {
         salt: u32,
     ) -> Vec<Mat4> {
         let count = self.resolved_count(profile, footprint);
-        let inner = self
-            .inner_radius
-            .unwrap_or(if self.indefinite { 0.0 } else { self.radius });
+        let inner = self.inner();
         let is_region = (self.radius - inner).abs() > 1e-4;
         let (inner_area, outer_area) = (profile.area_at(inner), profile.area_at(self.radius));
         let step = match self.pattern {

@@ -8,7 +8,9 @@
 
 use crate::stack::Sheet;
 use floraison_core::bspline::Surface;
-use floraison_core::{bent_spine, lerp, noise, smoothstep, Bend, Mesh, Polyline, Vec3};
+use floraison_core::{
+    bent_spine, catmull_rom, lerp, noise, smoothstep, Bend, Mesh, Polyline, Vec3,
+};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
@@ -17,7 +19,7 @@ const ROWS: usize = 11;
 const COLS: usize = 7;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct PetalParams {
     /// Length along the vein.
     pub length: f32,
@@ -149,6 +151,19 @@ impl PetalParams {
         p
     }
 
+    /// All the colors that are set.
+    pub(crate) fn colors_mut(&mut self) -> impl Iterator<Item = &mut Vec3> {
+        [
+            &mut self.color_base,
+            &mut self.color_edge,
+            &mut self.color_vein,
+            &mut self.color_spots,
+        ]
+        .into_iter()
+        .flatten()
+        .chain([&mut self.color])
+    }
+
     /// Outline width at `t` in `[0, 1]` along the vein.
     fn width_at(&self, t: f32) -> f32 {
         let widest = self.widest.clamp(0.05, 0.95);
@@ -197,15 +212,9 @@ impl PetalParams {
         let last = RIM.len() - 1;
         let place = t.clamp(0.0, 1.0) * last as f32;
         let i = (place as usize).min(last - 1);
-        let k = place - i as f32;
-        let row = |j: usize| RIM[j.min(last)];
         let [out, along, thick, edge] = std::array::from_fn(|c| {
-            let (a, b, d) = (row(i)[c], row(i + 1)[c], row(i + 2)[c]);
-            let before = if i == 0 { a } else { row(i - 1)[c] };
-            // Catmull-Rom.
-            let bend = 2.0 * before - 5.0 * a + 4.0 * b - d;
-            let twist = 3.0 * (a - b) + d - before;
-            a + 0.5 * k * (b - before + k * (bend + k * twist))
+            let around = [i.saturating_sub(1), i, i + 1, (i + 2).min(last)];
+            catmull_rom(around.map(|row| RIM[row][c]), place - i as f32)
         });
         // The section is half an ellipse, and nearly flat on the tip.
         let (sin, cos) = (0.5 * PI * s).sin_cos();
@@ -297,10 +306,14 @@ pub(crate) fn generate_sheet(params: &PetalParams, seed: u32) -> Sheet {
     };
     let mut points = surface.sample(cols, rows);
     let stride = cols + 1;
+    // Position of a vertex across the petal, -1 to 1, and along it, 0 to 1.
+    let place = |i: usize| {
+        let s = 2.0 * (i % stride) as f32 / cols as f32 - 1.0;
+        (s, row_position((i / stride) as f32 / rows as f32))
+    };
     if params.pouch > 0.0 {
         for (i, point) in points.iter_mut().enumerate() {
-            let s = 2.0 * (i % stride) as f32 / cols as f32 - 1.0;
-            let t = row_position((i / stride) as f32 / rows as f32);
+            let (s, t) = place(i);
             *point = point.lerp(params.pouch_at(s, t), params.pouch.min(1.0));
         }
     }
@@ -312,8 +325,7 @@ pub(crate) fn generate_sheet(params: &PetalParams, seed: u32) -> Sheet {
             (points[r * stride + c], Vec3::ONE)
         });
         for (i, point) in points.iter_mut().enumerate() {
-            let s = 2.0 * (i % stride) as f32 / cols as f32 - 1.0;
-            let t = row_position((i / stride) as f32 / rows as f32);
+            let (s, t) = place(i);
             // Opposite phase on the two edges. The tip wave runs across it.
             let phase = params.ruffle_freq * TAU * (t + 0.35 * s * t) + offset;
             let weight = s.abs().powi(2).max(params.tip_width * t.powi(4)) * smoothstep(t * 2.0);
@@ -332,19 +344,18 @@ pub(crate) fn generate_sheet(params: &PetalParams, seed: u32) -> Sheet {
         for row in 1..=rows {
             let t = row_position(row as f32 / rows as f32);
             let below = 1.0 - (1.0 - (t - f * t.powf(power))).max(0.0).powf(1.0 / 1.5);
-            let place = below.max(0.0) * rows as f32;
-            let low = (place as usize).min(rows - 1);
+            let from = below.max(0.0) * rows as f32;
+            let low = (from as usize).min(rows - 1);
             for col in (1..cols).step_by(2) {
                 let at = |r: usize| smooth[r * stride + col];
-                points[row * stride + col] = at(low).lerp(at(low + 1), place - low as f32);
+                points[row * stride + col] = at(low).lerp(at(low + 1), from - low as f32);
             }
         }
     }
 
     let colors = (0..points.len())
         .map(|i| {
-            let s = 2.0 * (i % stride) as f32 / cols as f32 - 1.0;
-            let t = row_position((i / stride) as f32 / rows as f32);
+            let (s, t) = place(i);
             let color = params.color_at(s, t);
             match params.color_spots {
                 Some(spots) if s.abs() < 0.9 && (0.08..0.72).contains(&t) => {

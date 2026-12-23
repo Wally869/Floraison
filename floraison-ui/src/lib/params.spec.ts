@@ -12,16 +12,9 @@ import {
 	type PlantParams
 } from './params';
 import { presetParams, presets, type PresetId } from './presets';
+import { seeded } from './utils/rng';
 import { randomPlant, varyPlant } from './utils/random';
 import { default_params, generate, initSync } from './wasm/floraison';
-
-/** Deterministic random numbers (mulberry32). */
-const rng = (seed: number) => () => {
-	seed = (seed + 0x6d2b79f5) | 0;
-	let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-	t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-	return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
 
 function check(params: PlantParams) {
 	const mesh = generate(JSON.stringify(params));
@@ -74,7 +67,7 @@ describe('presets', () => {
 describe('random plants', () => {
 	it('are valid for many seeds', () => {
 		for (let seed = 0; seed < 150; seed++) {
-			const { triangles, finite } = check(randomPlant(rng(seed)));
+			const { triangles, finite } = check(randomPlant(seeded(seed)));
 			expect(finite && triangles > 100, `seed ${seed}`).toBe(true);
 		}
 	}, 40_000);
@@ -97,7 +90,7 @@ describe('random plants', () => {
 
 	it('vary a preset but keep its structure', () => {
 		const base = presetParams('foxglove');
-		const varied = varyPlant(base, rng(1));
+		const varied = varyPlant(base, seeded(1));
 		expect(varied).not.toEqual(base);
 		expect(varied.inflorescence?.pattern).toBe('Raceme');
 		expect(check(varied).finite).toBe(true);

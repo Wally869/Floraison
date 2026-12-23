@@ -42,7 +42,7 @@ Floraison is a web-based tool for generating botanically accurate 3D flowers usi
 ### Prerequisites
 
 - **Rust** (latest stable): [rustup.rs](https://rustup.rs)
-- **Node.js** 18+ and npm 9+: [nodejs.org](https://nodejs.org)
+- **Node.js** 20.19+ and npm 9+: [nodejs.org](https://nodejs.org)
 - **wasm-pack**: `cargo install wasm-pack`
 - **cargo-watch** (optional, for auto-rebuild): `cargo install cargo-watch`
 

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct TubeParams {
     /// Attachment radius on the floral diagram, 0 = apex, 1 = base rim.
     pub radius: f32,
@@ -72,6 +72,21 @@ impl Default for TubeParams {
             color_inside: None,
             color_spots: None,
         }
+    }
+}
+
+impl TubeParams {
+    /// All the colors that are set.
+    pub(crate) fn colors_mut(&mut self) -> impl Iterator<Item = &mut Vec3> {
+        [
+            &mut self.color_star,
+            &mut self.color_rim,
+            &mut self.color_inside,
+            &mut self.color_spots,
+        ]
+        .into_iter()
+        .flatten()
+        .chain([&mut self.color, &mut self.color_throat])
     }
 }
 

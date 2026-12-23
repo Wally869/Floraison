@@ -89,8 +89,8 @@ Our implementation replaces sketching with **parametric controls**, making the s
 ```
 floraison-core/            Geometry with no botany
   skin.rs                  One surface around trunk and limbs
-  mesh.rs                  Buffers, from_grid, tube, revolve, ellipsoid, instancing
-  curve.rs                 Frame, attach, bent_spine, Polyline
+  mesh.rs                  Buffers, from_grid, tube, ellipsoid, instancing
+  curve.rs                 Frame, attach, bent_spine, Polyline, bezier, catmull_rom
   bspline.rs               Cubic B-spline surface with precomputed weights
   profile.rs               Receptacle outline by arc length and by area
   reconstruct.rs           2D stroke to 3D curve (paper §6.2)
@@ -127,6 +127,8 @@ floraison-ui/src/lib/
   three/organs.ts          Finer mesh for close views
   workers/                 WASM in a worker, latest request wins
   utils/random.ts          Random plants and variation
+  utils/rng.ts             Repeatable random numbers
+  utils/pointer.ts         Place of the pointer in an element
 ```
 
 ## Conventions
@@ -175,7 +177,7 @@ Each stalk is integrated from its direction. It leaves along the axis, turns to 
 
 `spacing.rs` prevents flowers that go through each other:
 
-1. Each flower is a group of 9 balls on an elastic stalk. Relaxation steps separate the balls from each other, from the stalks of their neighbors and from all branch axes. Then the stalks bend to follow. Above 800 flowers, each flower is one ball. This step is off above 2500 flowers.
+1. Each flower is a group of 9 balls on an elastic stalk. Relaxation steps separate the balls from each other, from the stalks of their neighbors and from all branch axes. Then the stalks bend to follow. Above 800 flowers, each flower is one ball.
 2. On trees, each blossom and each leaf looks for a free place. If it finds none, it is left out. Thus the counts in the UI are limits.
 3. A leaf that goes through a flower or its stalk turns around the stem or bends down (`avoid_flowers`).
 4. A wall stands between two flowers that still touch. Petals bend back at the wall. The part near the stalk does not move.
@@ -219,7 +221,7 @@ Limits: 2 500 flowers, 3 nested levels, 7 cyme levels.
 
 ### UI and generator contract
 
-The UI state is the generator input. To add a parameter:
+The UI state is the generator input. It must be complete: the generator rejects a parameter that is missing or unknown. To add a parameter:
 
 1. Add it to the Rust struct with its default.
 2. Add it to `params.ts`. A test fails if the defaults are different.

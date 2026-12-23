@@ -2,6 +2,7 @@
 
 use crate::{Mat4, Quat, Vec3};
 use std::f32::consts::PI;
+use std::ops::{Add, Mul, Sub};
 
 /// A position and an orientation. Local +Y is the growth direction and local
 /// +Z is the adaxial side.
@@ -106,6 +107,39 @@ pub fn bent_spine(length: f32, bend: &Bend, steps: usize) -> Vec<Frame> {
     frames
 }
 
+/// Point at `t` in `[0, 1]` on the curve through `p[1]` and `p[2]`.
+pub fn catmull_rom<T>(p: [T; 4], t: f32) -> T
+where
+    T: Copy + Add<Output = T> + Sub<Output = T> + Mul<f32, Output = T>,
+{
+    let (a, b) = ((p[2] - p[0]) * 0.5, (p[3] - p[1]) * 0.5);
+    let d = p[1] - p[2];
+    p[1] + (a + (d * -3.0 - a * 2.0 - b + (d * 2.0 + a + b) * t) * t) * t
+}
+
+/// Point at `t` in `[0, 1]` on the cubic Bezier curve with these control points.
+pub fn bezier<T>(p: [T; 4], t: f32) -> T
+where
+    T: Copy + Add<Output = T> + Mul<f32, Output = T>,
+{
+    let s = 1.0 - t;
+    p[0] * (s * s * s) + p[1] * (3.0 * s * s * t) + p[2] * (3.0 * s * t * t) + p[3] * (t * t * t)
+}
+
+/// Segment index and fraction of `value` in a sorted cumulative table.
+pub(crate) fn locate(table: &[f32], value: f32) -> (usize, f32) {
+    let i = table
+        .partition_point(|&s| s < value)
+        .clamp(1, table.len() - 1);
+    let span = table[i] - table[i - 1];
+    let k = if span > 1e-9 {
+        (value - table[i - 1]) / span
+    } else {
+        0.0
+    };
+    (i - 1, k)
+}
+
 /// A 3D curve with an arc-length parameter and twist-free frames.
 #[derive(Debug, Clone)]
 pub struct Polyline {
@@ -159,18 +193,8 @@ impl Polyline {
 
     /// Frame at the arc-length fraction `t` in `[0, 1]`.
     pub fn at(&self, t: f32) -> Frame {
-        let target = t.clamp(0.0, 1.0) * self.length();
-        let i = self
-            .arc
-            .partition_point(|&s| s < target)
-            .clamp(1, self.arc.len() - 1);
-        let span = self.arc[i] - self.arc[i - 1];
-        let k = if span > 1e-9 {
-            (target - self.arc[i - 1]) / span
-        } else {
-            0.0
-        };
-        let (a, b) = (&self.frames[i - 1], &self.frames[i]);
+        let (i, k) = locate(&self.arc, t.clamp(0.0, 1.0) * self.length());
+        let (a, b) = (&self.frames[i], &self.frames[i + 1]);
         Frame {
             position: a.position.lerp(b.position, k),
             rotation: a.rotation.slerp(b.rotation, k),

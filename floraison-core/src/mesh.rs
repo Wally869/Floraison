@@ -83,11 +83,7 @@ impl Mesh {
         let offset = self.positions.len() as u32;
         self.positions.extend_from_slice(&other.positions);
         self.normals.extend_from_slice(&other.normals);
-        self.uvs.extend_from_slice(&other.uvs);
-        self.colors.extend_from_slice(&other.colors);
-        self.surfaces.extend_from_slice(&other.surfaces);
-        self.indices
-            .extend(other.indices.iter().map(|i| i + offset));
+        self.append_topology(other, offset);
     }
 
     /// Append `other` with a transform, without an intermediate copy.
@@ -102,6 +98,11 @@ impl Mesh {
                 .iter()
                 .map(|n| normal_matrix.transform_vector3(*n).normalize_or(Vec3::Y)),
         );
+        self.append_topology(other, offset);
+    }
+
+    /// The part of `other` that does not depend on its place.
+    fn append_topology(&mut self, other: &Mesh, offset: u32) {
         self.uvs.extend_from_slice(&other.uvs);
         self.colors.extend_from_slice(&other.colors);
         self.surfaces.extend_from_slice(&other.surfaces);
@@ -226,17 +227,6 @@ impl Mesh {
         })
     }
 
-    /// Revolve `(radius, height)` points, ordered bottom to top, around Y.
-    pub fn revolve(points: &[Vec2], segments: usize, color: Vec3) -> Self {
-        assert!(points.len() >= 2, "a revolution needs at least 2 points");
-        let segments = segments.max(3);
-        let ring = unit_ring(segments);
-        Self::from_grid(segments, points.len() - 1, true, |col, row| {
-            let (p, d) = (points[row], ring[col]);
-            (Vec3::new(p.x * d.x, p.y, p.x * d.y), color)
-        })
-    }
-
     /// Axis-aligned ellipsoid centered on the origin.
     pub fn ellipsoid(radii: Vec3, segments: usize, color: Vec3) -> Self {
         Self::pod(radii, segments, color, |_, _| 1.0)
@@ -307,18 +297,6 @@ mod tests {
         let mesh = Mesh::ellipsoid(Vec3::new(1.0, 2.0, 0.5), 12, Vec3::ONE);
         assert_valid(&mesh);
         assert_outward(&mesh, Vec3::ZERO);
-    }
-
-    #[test]
-    fn closed_revolution_faces_outward() {
-        let points = [
-            Vec2::new(0.0, 0.0),
-            Vec2::new(1.0, 0.5),
-            Vec2::new(0.0, 1.0),
-        ];
-        let mesh = Mesh::revolve(&points, 10, Vec3::ONE);
-        assert_valid(&mesh);
-        assert_outward(&mesh, Vec3::new(0.0, 0.5, 0.0));
     }
 
     #[test]

@@ -14,14 +14,13 @@ pub fn init() {
 
 /// Everything that is necessary to generate one model.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PlantParams {
     /// Flower models in ascending order of age. The last one is fully open.
     pub flowers: Vec<FlowerParams>,
     /// Without it, the output is one flower with no stem.
-    #[serde(default)]
     pub inflorescence: Option<InflorescenceParams>,
     /// A tree that carries the flowers or the inflorescences.
-    #[serde(default)]
     pub tree: Option<TreeParams>,
 }
 

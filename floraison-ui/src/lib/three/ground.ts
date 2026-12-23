@@ -1,8 +1,7 @@
 /** Moss and soil below the plant, for the realistic style. It fades into the garden. */
 
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { NOISE, VERTEX } from './tissue';
+import { bake, NOISE, VERTEX } from './tissue';
 
 const SIZE = 1024;
 /** Half of the width of one repetition, in units of the plant. */
@@ -63,7 +62,7 @@ export class Ground {
 	private maps: THREE.WebGLRenderTarget[];
 
 	constructor(renderer: THREE.WebGLRenderer) {
-		const bake = (code: string, size: number) => {
+		const draw = (code: string, size: number) => {
 			const target = new THREE.WebGLRenderTarget(size, size, {
 				depthBuffer: false,
 				generateMipmaps: true,
@@ -72,21 +71,16 @@ export class Ground {
 				wrapT: THREE.RepeatWrapping,
 				anisotropy: 8
 			});
-			const quad = new FullScreenQuad(
-				new THREE.ShaderMaterial({
-					uniforms: { seed: { value: 5 } },
-					vertexShader: VERTEX,
-					fragmentShader: NOISE + HEIGHT + code
-				})
-			);
-			renderer.setRenderTarget(target);
-			quad.render(renderer);
-			renderer.setRenderTarget(null);
-			(quad.material as THREE.Material).dispose();
-			quad.dispose();
+			const material = new THREE.ShaderMaterial({
+				uniforms: { seed: { value: 5 } },
+				vertexShader: VERTEX,
+				fragmentShader: NOISE + HEIGHT + code
+			});
+			bake(renderer, target, material);
+			material.dispose();
 			return target;
 		};
-		this.maps = [bake(COLOR, SIZE), bake(NORMAL, SIZE), bake(FADE, 256)];
+		this.maps = [draw(COLOR, SIZE), draw(NORMAL, SIZE), draw(FADE, 256)];
 		const [map, normalMap, alphaMap] = this.maps.map((m) => m.texture);
 		const material = new THREE.MeshStandardMaterial({
 			map,

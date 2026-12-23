@@ -6,23 +6,23 @@ Best of 7 runs for each preset. WASM in Node 22 on a cloud container, not optimi
 
 | Preset | Triangles | Time (ms) |
 | --- | ---: | ---: |
-| Lily | 3 086 | 9.9 |
-| Tulip | 3 856 | 11.5 |
-| Rose | 6 557 | 27.9 |
-| Daisy | 13 521 | 54.2 |
-| Sunflower | 34 900 | 84.1 |
-| Foxglove | 80 809 | 80.5 |
-| Giant allium | 113 841 | 42.5 |
-| Queen Anne's lace | 105 242 | 55.5 |
-| Yarrow | 127 951 | 90.6 |
-| Astilbe | 212 182 | 87.4 |
-| Rose bush | 204 559 | 140.1 |
-| Wisteria tree (slowest) | 293 867 | 376.3 |
-| Weeping cherry | 339 007 | 147.3 |
-| Jacaranda (most triangles) | 364 054 | 199.7 |
-| Cherry tree | 318 304 | 285.7 |
+| Lily | 5 602 | 5.9 |
+| Tulip | 3 997 | 6.1 |
+| Rose | 9 577 | 13.3 |
+| Daisy | 15 837 | 27.3 |
+| Sunflower | 35 911 | 43.1 |
+| Foxglove | 165 010 | 76.6 |
+| Giant allium | 56 330 | 15.6 |
+| Queen Anne's lace | 118 992 | 42.3 |
+| Yarrow | 147 724 | 43.3 |
+| Astilbe | 206 788 | 52.9 |
+| Rose bush | 194 180 | 67.2 |
+| Wisteria tree | 370 894 | 187.4 |
+| Weeping cherry | 339 007 | 86.8 |
+| Jacaranda | 388 398 | 103.5 |
+| Cherry tree | 310 362 | 103.6 |
 
-These times are with the release profile (`opt-level = 'z'`). Petal overlap and different petals for each flower make generation slower than before: up to 12 flower variants are generated for each plant. On trees, the wood takes about a third to two thirds of the time.
+These times are with the release profile (`opt-level = 3`). Petal overlap and different petals for each flower make generation slower than before: up to 12 flower variants are generated for each plant. On trees, the wood takes about a third to two thirds of the time.
 
 The UI tests limit each preset to 400 000 triangles.
 

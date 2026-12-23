@@ -10,13 +10,11 @@
 use crate::layout::{Layout, Site};
 use crate::InflorescenceParams;
 use floraison_components::{flower, FlowerParams};
-use floraison_core::{lerp, smoothstep, Polyline, Quat, Vec3};
+use floraison_core::{lerp, smoothstep, Frame, Polyline, Quat, Vec3};
 use std::collections::HashMap;
 use std::ops::Range;
 
 const STEPS: usize = 14;
-/// Above this number, the pass is too slow.
-const MAX_FLOWERS: usize = 2500;
 /// Above this number, a flower is one ball.
 const DENSE: usize = 800;
 /// Largest movement of a flower as a fraction of its stalk length.
@@ -112,6 +110,42 @@ impl Bloom {
     }
 }
 
+/// A flower at its place in the plant.
+struct Placed<'a> {
+    bloom: &'a Bloom,
+    scale: f32,
+    frame: Frame,
+    /// In world space.
+    center: Vec3,
+}
+
+impl<'a> Placed<'a> {
+    /// The balls in world space.
+    fn balls(self) -> impl Iterator<Item = (Vec3, f32)> + 'a {
+        let Self { frame, scale, .. } = self;
+        let ball = move |(p, r): &(Vec3, f32)| (frame.point(*p * scale), r * scale);
+        self.bloom.balls.iter().map(ball)
+    }
+}
+
+/// A flower that moves while [`Blooms::make_room`] looks for a place for it.
+struct Body {
+    center: Vec3,
+    /// The center before the first step.
+    origin: Vec3,
+    radius: f32,
+    /// Distance from the center to the farthest petal.
+    extent: f32,
+    /// Largest movement.
+    reach: f32,
+    /// Relative to the center.
+    balls: Vec<(Vec3, f32)>,
+    /// Start of the stalk and its radius there.
+    root: Option<(Vec3, f32)>,
+    /// From the center to the end of the stalk.
+    neck: Vec3,
+}
+
 impl<'a> Blooms<'a> {
     pub fn new(
         stages: &'a [FlowerParams],
@@ -178,87 +212,69 @@ impl<'a> Blooms<'a> {
         }
     }
 
-    /// The size of the flower at `site`, and its scale. Buds are smaller.
-    fn of(&self, site: &Site) -> (&Bloom, f32) {
+    /// The flower at `site` as it stands in the plant. Buds are smaller.
+    fn placed(&self, site: &Site) -> Placed<'_> {
         let look = self.look(site);
         let scale = site.scale * lerp(0.35, 1.0, look.open);
-        (&self.models[look.model].1, scale)
+        let bloom = &self.models[look.model].1;
+        Placed {
+            bloom,
+            scale,
+            frame: site.frame,
+            center: site.frame.position + site.frame.direction() * bloom.height * scale,
+        }
     }
 
     /// Center and radius in world space.
     pub(crate) fn sphere(&self, site: &Site) -> (Vec3, f32) {
-        let (bloom, k) = self.of(site);
-        let center = site.frame.position + site.frame.direction() * bloom.height * k;
-        (center, bloom.radius * k)
+        let flower = self.placed(site);
+        (flower.center, flower.bloom.radius * flower.scale)
     }
 
     /// The balls of the flower at `site` in world space.
     pub(crate) fn balls(&self, site: &Site) -> impl Iterator<Item = (Vec3, f32)> + '_ {
-        let (bloom, k) = self.of(site);
-        let frame = site.frame;
-        let ball = move |(p, r): &(Vec3, f32)| (frame.point(*p * k), r * k);
-        bloom.balls.iter().map(ball)
+        self.placed(site).balls()
     }
 
     pub(crate) fn make_room(&self, layout: &mut Layout, strength: f32) {
         let count = layout.sites.len();
-        if strength <= 0.0 || !(2..=MAX_FLOWERS).contains(&count) {
+        if strength <= 0.0 || count < 2 {
             return;
         }
-        let (mut centers, radii): (Vec<_>, Vec<_>) =
-            layout.sites.iter().map(|s| self.sphere(s)).unzip();
-        let origins = centers.clone();
-        // Balls relative to the center of each flower.
-        let balls: Vec<Vec<(Vec3, f32)>> = layout
+        let mut bodies: Vec<Body> = layout
             .sites
             .iter()
-            .zip(&centers)
-            .map(|(site, center)| {
-                let (bloom, k) = self.of(site);
-                if count > DENSE {
-                    return vec![(Vec3::ZERO, 0.8 * bloom.radius * k)];
+            .map(|site| {
+                let flower = self.placed(site);
+                let (center, k) = (flower.center, flower.scale);
+                let radius = flower.bloom.radius * k;
+                let part = if site.ring.is_some() {
+                    RING_REACH
+                } else {
+                    REACH
+                };
+                let stem = site.stalk.map(|i| &layout.stems[i]);
+                Body {
+                    center,
+                    origin: center,
+                    radius,
+                    extent: flower.bloom.reach * k,
+                    reach: stem.map_or(0.0, |s| {
+                        let ends = [0, s.frames.len() - 1].map(|k| s.frames[k].position);
+                        part * ends[0].distance(ends[1])
+                    }),
+                    balls: if count > DENSE {
+                        vec![(Vec3::ZERO, 0.8 * radius)]
+                    } else {
+                        flower.balls().map(|(p, r)| (p - center, r)).collect()
+                    },
+                    root: stem.map(|s| (s.frames[0].position, s.radii[0])),
+                    neck: site.frame.position - center,
                 }
-                let ball = |(p, r): &(Vec3, f32)| (site.frame.point(*p * k) - *center, r * k);
-                bloom.balls.iter().map(ball).collect()
             })
-            .collect();
-        let extent: Vec<f32> = layout
-            .sites
-            .iter()
-            .map(|s| {
-                let (bloom, k) = self.of(s);
-                bloom.reach * k
-            })
-            .collect();
-        let reach: Vec<f32> = layout
-            .sites
-            .iter()
-            .map(|s| {
-                let part = if s.ring.is_some() { RING_REACH } else { REACH };
-                s.stalk.map_or(0.0, |i| {
-                    let frames = &layout.stems[i].frames;
-                    let ends = [0, frames.len() - 1].map(|k| frames[k].position);
-                    part * ends[0].distance(ends[1])
-                })
-            })
-            .collect();
-        // Stalks as lines. They move with their flowers.
-        let roots: Vec<Option<(Vec3, f32)>> = layout
-            .sites
-            .iter()
-            .map(|s| {
-                let stem = &layout.stems[s.stalk?];
-                Some((stem.frames[0].position, stem.radii[0]))
-            })
-            .collect();
-        let necks: Vec<Vec3> = layout
-            .sites
-            .iter()
-            .zip(&origins)
-            .map(|(s, o)| s.frame.position - *o)
             .collect();
         // Points on all stems that carry more than one flower.
-        let largest = extent.iter().copied().fold(1e-3, f32::max);
+        let largest = bodies.iter().map(|b| b.extent).fold(1e-3, f32::max);
         let mut carried = vec![false; layout.stems.len()];
         for i in layout.sites.iter().filter_map(|s| s.stalk) {
             carried[i] = true;
@@ -280,22 +296,23 @@ impl<'a> Blooms<'a> {
             if step % 4 == 0 {
                 neighbors.clear();
                 let mut space = Space::new(2.2 * largest);
-                for (i, c) in centers.iter().enumerate() {
-                    space.near(*c, |j| {
-                        if centers[j].distance(*c) < 1.1 * (extent[i] + extent[j]) {
+                for (i, a) in bodies.iter().enumerate() {
+                    space.near(a.center, |j| {
+                        let b = &bodies[j];
+                        if b.center.distance(a.center) < 1.1 * (a.extent + b.extent) {
                             neighbors.push((j, i));
                         }
                     });
-                    space.add(*c, 0.0);
+                    space.add(a.center, 0.0);
                 }
             }
             let mut push = vec![Vec3::ZERO; count];
             for &(i, j) in &neighbors {
-                let apart = centers[i] - centers[j];
+                let apart = bodies[i].center - bodies[j].center;
                 let mut depth = 0.0f32;
-                if apart.length() < extent[i] + extent[j] {
-                    for (p, r) in &balls[i] {
-                        for (q, s) in &balls[j] {
+                if apart.length() < bodies[i].extent + bodies[j].extent {
+                    for (p, r) in &bodies[i].balls {
+                        for (q, s) in &bodies[j].balls {
                             depth = depth.max(r + s - (apart + *p - *q).length());
                         }
                     }
@@ -305,12 +322,13 @@ impl<'a> Blooms<'a> {
                 push[j] -= step;
                 // A flower also makes room for the stalk of its neighbor.
                 for (a, b) in [(i, j), (j, i)] {
-                    let Some((root, radius)) = roots[b] else {
+                    let (flower, other) = (&bodies[a], &bodies[b]);
+                    let Some((root, radius)) = other.root else {
                         continue;
                     };
-                    let line = [root, centers[b] + necks[b]];
-                    let apart = centers[a] - closest(&line, centers[a]);
-                    let depth = 0.6 * radii[a] + radius - apart.length();
+                    let end = other.center + other.neck;
+                    let apart = flower.center - closest(root, end, flower.center);
+                    let depth = 0.6 * flower.radius + radius - apart.length();
                     if depth > 0.0 {
                         let step = apart.normalize_or(Vec3::Y) * (0.25 * depth * strength);
                         push[a] += step;
@@ -318,26 +336,26 @@ impl<'a> Blooms<'a> {
                     }
                 }
             }
-            for i in 0..count {
+            for (body, push) in bodies.iter().zip(&mut push) {
                 let mut nearest = (0.0, Vec3::ZERO);
-                axes.near(centers[i], |k| {
+                axes.near(body.center, |k| {
                     let (p, radius) = axes.balls[k];
-                    let apart = centers[i] - p;
-                    let depth = 0.6 * radii[i] + radius - apart.length();
+                    let apart = body.center - p;
+                    let depth = 0.6 * body.radius + radius - apart.length();
                     if depth > nearest.0 {
                         nearest = (depth, apart);
                     }
                 });
-                push[i] += nearest.1.normalize_or_zero() * (0.5 * nearest.0 * strength);
+                *push += nearest.1.normalize_or_zero() * (0.5 * nearest.0 * strength);
             }
-            for i in 0..count {
-                let moved = centers[i] + push[i] - origins[i];
-                centers[i] = origins[i] + moved.clamp_length_max(reach[i]);
+            for (body, push) in bodies.iter_mut().zip(push) {
+                let moved = body.center + push - body.origin;
+                body.center = body.origin + moved.clamp_length_max(body.reach);
             }
         }
 
-        for (site, (center, origin)) in layout.sites.iter_mut().zip(centers.iter().zip(&origins)) {
-            let offset = *center - *origin;
+        for (site, body) in layout.sites.iter_mut().zip(&bodies) {
+            let offset = body.center - body.origin;
             let Some(stalk) = site.stalk.filter(|_| offset.length_squared() > 1e-10) else {
                 continue;
             };
@@ -367,11 +385,8 @@ impl<'a> Blooms<'a> {
         let spheres: Vec<(Vec3, f32)> = sites
             .iter()
             .map(|s| {
-                let (bloom, k) = self.of(s);
-                (
-                    s.frame.position + s.frame.direction() * bloom.height * k,
-                    bloom.reach * k,
-                )
+                let flower = self.placed(s);
+                (flower.center, flower.bloom.reach * flower.scale)
             })
             .collect();
         let largest = spheres.iter().map(|s| s.1).fold(1e-4, f32::max);
@@ -476,22 +491,17 @@ fn distribute(age: f32, distribution: f32, wilting: f32) -> (f32, f32) {
     }
 }
 
-fn closest(line: &[Vec3], p: Vec3) -> Vec3 {
-    line.windows(2)
-        .map(|w| {
-            let d = w[1] - w[0];
-            let t = (p - w[0]).dot(d) / d.length_squared().max(1e-12);
-            w[0] + d * t.clamp(0.0, 1.0)
-        })
-        .min_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p)))
-        .unwrap_or(p)
+/// The point nearest to `p` on the segment from `a` to `b`.
+fn closest(a: Vec3, b: Vec3, p: Vec3) -> Vec3 {
+    let d = b - a;
+    let t = (p - a).dot(d) / d.length_squared().max(1e-12);
+    a + d * t.clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{layout, InflorescenceParams};
-    use floraison_core::Frame;
 
     #[test]
     fn crowded_flowers_move_apart() {
@@ -508,15 +518,8 @@ mod tests {
         let blooms = Blooms::new(&flowers, None, 0.5, 0.0);
         let overlap = |used: Option<&Blooms>| {
             let l = layout(&params, used);
-            let balls: Vec<Vec<(Vec3, f32)>> = l
-                .sites
-                .iter()
-                .map(|s| {
-                    let (bloom, k) = blooms.of(s);
-                    let ball = |(p, r): &(Vec3, f32)| (s.frame.point(*p * k), r * k);
-                    bloom.balls.iter().map(ball).collect()
-                })
-                .collect();
+            let balls: Vec<Vec<(Vec3, f32)>> =
+                l.sites.iter().map(|s| blooms.balls(s).collect()).collect();
             let mut sum = 0.0;
             for (i, a) in balls.iter().enumerate() {
                 for b in &balls[i + 1..] {

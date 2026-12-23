@@ -6,7 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "concurrently --names \"WASM,UI\" -c \"cyan,green\" \"npm run dev:wasm\" \"npm run dev:ui\"",
-		"dev:wasm": "cargo watch -i floraison-ui/ -s \"cd floraison-wasm && wasm-pack build --target web --out-dir ../floraison-ui/src/lib/wasm --out-name floraison --dev\"",
+		"dev:wasm": "cargo watch -i floraison-ui/ -s \"npm run build:wasm -- --dev\"",
 		"dev:ui": "npm run dev --prefix floraison-ui",
 		"build": "npm run build:wasm && npm run build:ui",
 		"build:wasm": "cd floraison-wasm && wasm-pack build --target web --out-dir ../floraison-ui/src/lib/wasm --out-name floraison",
@@ -18,14 +18,14 @@
 		"test:ui": "npm run test --prefix floraison-ui",
 		"format": "cargo fmt --all && npm run format --prefix floraison-ui",
 		"lint": "cargo clippy --workspace --all-targets --all-features && npm run lint --prefix floraison-ui",
-		"clean": "cargo clean && rm -rf floraison-ui/node_modules floraison-ui/.svelte-kit floraison-ui/build",
+		"clean": "cargo clean && node -e \"for (const d of ['node_modules', '.svelte-kit', 'build']) fs.rmSync('floraison-ui/' + d, { recursive: true, force: true })\"",
 		"setup": "npm install && cd floraison-ui && npm install"
 	},
 	"devDependencies": {
 		"concurrently": "^9.1.0"
 	},
 	"engines": {
-		"node": ">=18.0.0",
+		"node": ">=20.19.0",
 		"npm": ">=9.0.0"
 	},
 	"repository": {

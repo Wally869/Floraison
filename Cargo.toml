@@ -34,11 +34,8 @@ floraison-components = { path = "./floraison-components" }
 floraison-inflorescence = { path = "./floraison-inflorescence" }
 
 [profile.release]
-# Optimize for size (important for WASM)
-opt-level = 'z'
+# For speed. Compared to 'z', the WASM is 15% larger and generation is 30% faster.
+opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
-
-[profile.release.package."*"]
-opt-level = 'z'

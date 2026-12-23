@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { seeded } from '$lib/utils/rng';
 
 export const PETAL_LAYERS = 4;
 export const LEAF_LAYERS = 3;
@@ -47,6 +48,20 @@ float cellBorder( vec2 p, vec2 period ) {
 	return second - first;
 }
 `;
+
+/** Fill `target` with one pass of a shader. */
+export function bake(
+	renderer: THREE.WebGLRenderer,
+	target: THREE.WebGLRenderTarget,
+	material: THREE.Material,
+	layer = 0
+) {
+	const quad = new FullScreenQuad(material);
+	renderer.setRenderTarget(target, layer);
+	quad.render(renderer);
+	renderer.setRenderTarget(null);
+	quad.dispose();
+}
 
 const NO_PERIOD = 'vec2( 4096.0 )';
 
@@ -123,16 +138,6 @@ void main() {
 	gl_FragColor = vec4( 0.5 + 0.5 * clamp( slope / ( 2.0 * e ), - 1.0, 1.0 ), cells, 0.5 + 0.5 * patches );
 }`;
 
-/** Repeatable random numbers (mulberry32). */
-function random(seed: number): () => number {
-	return () => {
-		seed = (seed + 0x6d2b79f5) | 0;
-		let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
-
 /**
  * Veins of a petal: some start at the base, fork again and again, and spread
  * to the margin. Red = main veins, green = the fine ones.
@@ -145,7 +150,7 @@ function drawVeins(seed: number): HTMLCanvasElement {
 	context.fillRect(0, 0, SIZE, SIZE);
 	context.globalCompositeOperation = 'lighter';
 	context.lineCap = context.lineJoin = 'round';
-	const next = random(seed);
+	const next = seeded(seed);
 
 	const grow = (x: number, y: number, drift: number, order: number) => {
 		const points = [[x, y]];
@@ -215,22 +220,15 @@ export class Tissue {
 				depthTest: false
 			});
 		const [petal, leaf, skin] = [PETAL + SLOPE_MAIN, LEAF + SLOPE_MAIN, SKIN].map(material);
-		const quad = new FullScreenQuad(petal);
+		bake(renderer, this.skin, skin);
 		for (let layer = 0; layer < PETAL_LAYERS + LEAF_LAYERS; layer++) {
 			seed.value = layer + 1;
-			if (layer < PETAL_LAYERS) veins.value = new THREE.CanvasTexture(drawVeins(layer + 1));
-			else quad.material = leaf;
-			renderer.setRenderTarget(this.blades, layer);
-			quad.render(renderer);
-			if (layer < PETAL_LAYERS) veins.value?.dispose();
+			const isPetal = layer < PETAL_LAYERS;
+			if (isPetal) veins.value = new THREE.CanvasTexture(drawVeins(layer + 1));
+			bake(renderer, this.blades, isPetal ? petal : leaf, layer);
+			if (isPetal) veins.value?.dispose();
 		}
-		quad.material = skin;
-		seed.value = 0;
-		renderer.setRenderTarget(this.skin);
-		quad.render(renderer);
-		renderer.setRenderTarget(null);
 		for (const m of [petal, leaf, skin]) m.dispose();
-		quad.dispose();
 	}
 
 	dispose() {

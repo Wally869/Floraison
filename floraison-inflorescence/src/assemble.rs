@@ -1,6 +1,6 @@
 //! Layout to mesh.
 
-use crate::foliage::foliage;
+use crate::foliage::{foliage, VARIANTS};
 use crate::layout::{Blade, Layout, Stem};
 use crate::spacing::Blooms;
 use crate::tree::{fallen_petals, layout_tree};
@@ -12,8 +12,6 @@ use std::collections::HashMap;
 /// Steps between a closed bud and an open flower, and up to full wilting.
 const OPEN_STEPS: f32 = 6.0;
 const WILT_STEPS: f32 = 3.0;
-/// Variants of the same flower or leaf, so that no two neighbors are equal.
-const VARIANTS: u32 = 4;
 
 /// Generate the complete plant.
 ///
@@ -31,12 +29,6 @@ pub fn assemble(
     let (distribution, wilting) = match (tree, inflorescence) {
         (Some(tree), _) => (tree.bloom, 0.0),
         (None, Some(params)) => (params.age_distribution, params.wilting),
-        (None, None) => (1.0, 0.0),
-    };
-    let blooms = Blooms::new(stages, inflorescence, distribution, wilting);
-    let layout = match (tree, inflorescence) {
-        (Some(tree), _) => layout_tree(tree, inflorescence, &blooms),
-        (None, Some(params)) => layout(params, Some(&blooms)),
         (None, None) => {
             // The same orientation as at the end of a stem.
             let up = Frame::facing(Vec3::ZERO, Vec3::Y).matrix(1.0);
@@ -45,22 +37,21 @@ pub fn assemble(
             return mesh;
         }
     };
+    let blooms = Blooms::new(stages, inflorescence, distribution, wilting);
+    let layout = match tree {
+        Some(tree) => layout_tree(tree, inflorescence, &blooms),
+        None => inflorescence.map_or_else(Layout::default, |p| layout(p, Some(&blooms))),
+    };
 
     // Fewer triangles per flower when there are many flowers.
-    let count = layout.sites.len().max(1) as f32;
+    let count = layout.sites.len();
     // On a tree they are also far from the camera.
     let (full, least): (f32, f32) = if tree.is_some() {
         (20.0, 0.13)
     } else {
         (40.0, 0.3)
     };
-    let detail = (full / count).powf(0.4).clamp(least, 1.0);
-    let variants = match count as u32 {
-        // Each flower is different.
-        0..=12 => 12,
-        _ => VARIANTS,
-    };
-
+    let detail = (full / count.max(1) as f32).powf(0.4).clamp(least, 1.0);
     let stalk_color = layout.stems.last().map(|s| s.color);
     let mut mesh = layout.wood.clone();
     stems(&mut mesh, &layout);
@@ -68,12 +59,11 @@ pub fn assemble(
 
     let mut flowers: HashMap<(usize, u32, u32, u32), Mesh> = HashMap::new();
     for (i, site) in layout.sites.iter().enumerate() {
-        // Not in order, or neighbors on a spiral would repeat.
-        let variant = (i as u32).wrapping_mul(0x9E37_79B1) >> 8;
-        let variant = if count as u32 <= variants {
+        let variant = if count <= 12 {
             i as u32
         } else {
-            variant % variants
+            // Not in order, or neighbors on a spiral would repeat.
+            ((i as u32).wrapping_mul(0x9E37_79B1) >> 8) % VARIANTS
         };
         let look = blooms.look(site);
         let step = |x: f32, steps: f32| (x * steps).round() as u32;
@@ -362,13 +352,5 @@ mod tests {
         let umbels = assemble(Some(&umbel), Some(&tree), &flowers);
         assert!(umbels.triangle_count() > single.triangle_count());
         assert!(umbels.positions.iter().all(|p| p.is_finite()));
-    }
-
-    #[test]
-    fn partial_json_uses_the_defaults() {
-        let p: InflorescenceParams =
-            serde_json::from_str(r#"{"pattern":"Umbel","sub":{"pattern":"Umbel"}}"#).unwrap();
-        assert_eq!(p.branch_count, InflorescenceParams::default().branch_count);
-        assert!(p.sub.is_some());
     }
 }

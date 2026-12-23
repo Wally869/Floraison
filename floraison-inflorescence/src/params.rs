@@ -26,18 +26,12 @@ pub enum Pattern {
     Drepanium,
 }
 
-impl Pattern {
-    pub fn is_determinate(self) -> bool {
-        matches!(self, Pattern::Dichasium | Pattern::Drepanium)
-    }
-}
-
 /// Parameters of an inflorescence.
 ///
 /// Pairs named `*_bottom` and `*_top` are interpolated along the axis. For an
 /// umbel, bottom is the outer edge and top is the center. Angles are in degrees.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct InflorescenceParams {
     pub pattern: Pattern,
     /// Number of branches. Not used by determinate patterns.
@@ -127,7 +121,7 @@ pub struct InflorescenceParams {
 /// Its place is given directly, and the stalks grow to it. An example is the
 /// circle of large sterile flowers of a lacecap hydrangea.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct RingParams {
     pub count: u32,
     /// Distance of the flowers from the axis.
@@ -213,7 +207,7 @@ impl Default for InflorescenceParams {
 
 /// Leaves on the main axis.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct LeafParams {
     pub count: u32,
     pub per_node: u32,

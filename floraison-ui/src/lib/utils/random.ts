@@ -3,7 +3,6 @@
 import {
 	inflorescence,
 	leaves,
-	petal,
 	tree,
 	type Color,
 	type FlowerParams,
@@ -304,7 +303,7 @@ export function varyPlant(params: PlantParams, rng: Rng = Math.random): PlantPar
 	const shift: Color = [range(-0.1, 0.1), range(-0.1, 0.1), range(-0.1, 0.1)];
 
 	const vary = (p: PetalParams): PetalParams => ({
-		...petal(p),
+		...p,
 		length: scale(p.length),
 		width: scale(p.width),
 		curl: p.curl + range(-0.04, 0.04),

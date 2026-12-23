@@ -49,7 +49,8 @@ export class Viewer {
 	private plain = new THREE.BufferGeometry();
 	private fine: THREE.BufferGeometry | null = null;
 	private realistic: RealisticStyle | null = null;
-	private isRealistic = false;
+	/** The realistic style, while it is selected. */
+	private active: RealisticStyle | null = null;
 	private depthBlur = 0;
 	/** From the plant to the sun. */
 	private sunDirection = new THREE.Vector3(0, 1, 0);
@@ -128,7 +129,7 @@ export class Viewer {
 	/** One picture without refinement. */
 	private draw() {
 		cancelAnimationFrame(this.refineRequest);
-		if (this.realistic && this.isRealistic) this.realistic.renderDraft(this.realisticView);
+		if (this.active) this.active.renderDraft(this.realisticView);
 		else this.renderer.render(this.scene, this.camera);
 	}
 
@@ -136,11 +137,11 @@ export class Viewer {
 		// The canvas has the size of the file at this time.
 		if (this.capturing) return;
 		this.draw();
-		if (!this.isRealistic) return;
+		if (!this.active) return;
 		this.focus = 0;
 		const refine = () => {
 			this.focus ||= this.findFocus();
-			if (this.realistic?.refine(this.realisticView)) {
+			if (this.active?.refine(this.realisticView)) {
 				this.refineRequest = requestAnimationFrame(refine);
 			}
 		};
@@ -212,12 +213,12 @@ export class Viewer {
 
 	/** The realistic style has a finer mesh, made when it is necessary. */
 	private showGeometry() {
-		if (this.isRealistic && !this.fine && this.mesh) {
+		if (this.active && !this.fine && this.mesh) {
 			const fine = refine(this.mesh);
 			this.fine = toGeometry(fine);
 			this.fine.setAttribute('organ', new THREE.BufferAttribute(fine.organs, 2));
 		}
-		this.model.geometry = this.isRealistic && this.fine ? this.fine : this.plain;
+		this.model.geometry = this.active && this.fine ? this.fine : this.plain;
 	}
 
 	/** Fit the shadow volume and the ground to the model. */
@@ -233,7 +234,8 @@ export class Viewer {
 		shadow.far = radius * 6;
 		shadow.updateProjectionMatrix();
 
-		this.setShadowBias();
+		// The realistic style moves the shadow lookup by some texels of the map.
+		this.key.shadow.normalBias = this.active ? 0.004 * radius : 0.03;
 		this.realistic?.material.setModelRadius(radius);
 
 		const floor = this.plain.boundingBox?.min.y ?? 0;
@@ -273,56 +275,49 @@ export class Viewer {
 		this.hemisphere.color.set(s.skyColor);
 		this.hemisphere.groundColor.set(s.groundColor);
 		// The garden light replaces these two in the realistic style.
-		this.hemisphere.intensity = this.isRealistic ? 0 : s.ambientIntensity;
-		this.fill.intensity = this.isRealistic ? 0 : 0.8;
+		this.hemisphere.intensity = this.active ? 0 : s.ambientIntensity;
+		this.fill.intensity = this.active ? 0 : 0.8;
 		this.key.color.set(s.directionalColor);
-		if (this.isRealistic) {
+		if (this.active) {
 			const high = THREE.MathUtils.smoothstep(s.sun.realistic.height, 5, 38);
 			this.key.color.multiply(LOW_SUN.clone().lerp(WARM, high));
 		}
-		this.key.intensity = s.directionalIntensity * (this.isRealistic ? 3.5 : 1);
+		this.key.intensity = s.directionalIntensity * (this.active ? 3.5 : 1);
 		this.renderer.toneMappingExposure = s.exposure;
 		this.axes.visible = s.showAxes;
-		this.material.wireframe = s.wireframe;
-		if (this.realistic) this.realistic.material.wireframe = s.wireframe;
-		if (this.renderer.shadowMap.enabled !== s.shadows) {
-			this.renderer.shadowMap.enabled = s.shadows;
-			this.renderer.shadowMap.needsUpdate = true;
-			this.material.needsUpdate = true;
-			if (this.realistic) this.realistic.material.needsUpdate = true;
+		const newShadows = this.renderer.shadowMap.enabled !== s.shadows;
+		this.renderer.shadowMap.enabled = s.shadows;
+		for (const material of [this.material, this.realistic?.material]) {
+			if (!material) continue;
+			material.wireframe = s.wireframe;
+			if (newShadows) material.needsUpdate = true;
 		}
-		const moss = this.isRealistic && s.garden;
+		const moss = this.active !== null && s.garden;
 		this.ground.visible = s.shadows && !moss;
 		if (this.realistic) this.realistic.ground.mesh.visible = moss;
 		this.invalidate();
 	}
 
-	/** The realistic style moves the shadow lookup by some texels of the map. */
-	private setShadowBias() {
-		this.key.shadow.normalBias = this.isRealistic ? 0.004 * this.bounds.radius : 0.03;
-	}
-
 	private setStyle(s: ViewerSettings) {
-		this.isRealistic = s.style === 'realistic';
 		const { angle, height } = s.sun[s.style];
 		this.sunDirection.setFromSphericalCoords(
 			1,
 			THREE.MathUtils.degToRad(90 - height),
 			THREE.MathUtils.degToRad(angle)
 		);
-		if (this.isRealistic && !this.realistic) {
+		if (s.style === 'realistic' && !this.realistic) {
 			this.realistic = new RealisticStyle(this.renderer);
 			this.realistic.resize();
 			this.scene.add(this.realistic.ground.mesh);
-			this.realistic.material.setModelRadius(this.bounds.radius);
 		}
+		this.active = s.style === 'realistic' ? this.realistic : null;
 		this.showGeometry();
 		this.fitLight();
 		this.depthBlur = s.depthBlur;
 		const plain = new THREE.Color(s.backgroundColor);
-		if (this.realistic && this.isRealistic) {
-			const garden = this.realistic.environment(s.skyColor, s.groundColor, this.sunDirection);
-			this.model.material = this.realistic.material;
+		if (this.active) {
+			const garden = this.active.environment(s.skyColor, s.groundColor, this.sunDirection);
+			this.model.material = this.active.material;
 			this.scene.environment = garden;
 			this.scene.environmentIntensity = 0.55 * s.ambientIntensity;
 			this.scene.background = s.garden ? garden : plain;
@@ -343,9 +338,9 @@ export class Viewer {
 			this.renderer.setPixelRatio(1);
 			this.setSize(SCREENSHOT_SIZE, SCREENSHOT_SIZE);
 			this.draw();
-			if (this.realistic && this.isRealistic) {
+			if (this.active) {
 				this.focus = this.findFocus();
-				while (this.realistic.refine(this.realisticView)) {
+				while (this.active?.refine(this.realisticView)) {
 					// Do not block the page during the passes.
 					await new Promise((resolve) => setTimeout(resolve));
 				}
@@ -388,11 +383,13 @@ export class Viewer {
 
 function toGeometry(mesh: MeshArrays): THREE.BufferGeometry {
 	const geometry = new THREE.BufferGeometry();
-	geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
-	geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
-	geometry.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2));
-	geometry.setAttribute('color', new THREE.BufferAttribute(mesh.colors, 3));
-	geometry.setAttribute('surface', new THREE.BufferAttribute(mesh.surfaces, 1));
+	const set = (name: string, values: Float32Array | Uint8Array, size: number) =>
+		geometry.setAttribute(name, new THREE.BufferAttribute(values, size));
+	set('position', mesh.positions, 3);
+	set('normal', mesh.normals, 3);
+	set('uv', mesh.uvs, 2);
+	set('color', mesh.colors, 3);
+	set('surface', mesh.surfaces, 1);
 	geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
 	geometry.computeBoundingBox();
 	geometry.computeBoundingSphere();

@@ -9,8 +9,8 @@ use floraison_core::{
 use std::collections::HashMap;
 use std::f32::consts::PI;
 
-/// Variants of the same shape, so that no two neighbors are equal.
-const VARIANTS: u32 = 4;
+/// Variants of the same flower or leaf, so that no two neighbors are equal.
+pub(crate) const VARIANTS: u32 = 4;
 
 /// How a blade starts.
 #[derive(Debug, Clone, Copy)]
@@ -116,6 +116,15 @@ pub struct Clasp {
     pub radius: f32,
 }
 
+impl Clasp {
+    /// Point on the surface of the stem where a blade with this `rotation` starts.
+    pub fn surface(&self, rotation: Quat) -> Vec3 {
+        let out = rotation * (Vec3::Y - Vec3::Z);
+        let out = (out - self.axis * out.dot(self.axis)).normalize_or_zero();
+        self.center + out * self.radius
+    }
+}
+
 /// Stalk of a leaf, in the units of the blade.
 #[derive(Debug, Clone, Copy)]
 pub struct Petiole {
@@ -138,21 +147,19 @@ impl Petiole {
 /// The mesh of a blade before it is placed.
 fn organ(blade: &Blade, coarse: bool) -> Mesh {
     let variant = blade.variant % VARIANTS;
+    let leaflets = blade.leaflets;
     let mut shape = blade.shape.varied(1.0, variant + 1);
     shape.curl += 0.2 * noise(variant, 77);
     if coarse {
-        let most = if blade.leaflets.count > 1 { 3 } else { 4 };
+        let most = if leaflets.count > 1 { 3 } else { 4 };
         shape.resolution = shape.resolution.min(most);
     }
-    let leaflets = blade.leaflets;
     match &blade.base {
-        Base::Free => petal::generate(&shape),
-        Base::Clasp(_, limit) => {
-            shape.base_width = shape.base_width.min(*limit);
-            petal::generate(&shape)
-        }
-        Base::Stalk(petiole) => stalked(shape, petiole, leaflets, variant, coarse),
+        Base::Free => {}
+        Base::Clasp(_, limit) => shape.base_width = shape.base_width.min(*limit),
+        Base::Stalk(petiole) => return stalked(shape, petiole, leaflets, variant, coarse),
     }
+    petal::generate(&shape)
 }
 
 /// Turn the leaves that go through a flower or its stalk to a free place. A leaf
@@ -160,7 +167,7 @@ fn organ(blade: &Blade, coarse: bool) -> Mesh {
 pub(crate) fn avoid_flowers(layout: &mut Layout, blooms: &Blooms) {
     const TURNS: [f32; 11] = [0.0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8];
     const TILTS: [f32; 4] = [0.0, 0.25, 0.5, 0.8];
-    if layout.foliage.iter().all(|b| b.node.is_none()) || layout.sites.len() > 2500 {
+    if layout.foliage.iter().all(|b| b.node.is_none()) {
         return;
     }
     let mut balls: Vec<(Vec3, f32)> = Vec::new();

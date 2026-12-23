@@ -1,6 +1,7 @@
 //! Profile curve of a surface of revolution, with the polar mapping that the
 //! floral diagram uses (paper section 4.1, figure 6).
 
+use crate::curve::locate;
 use crate::Vec2;
 
 /// Outline from the apex on the axis (first) down to the base rim (last).
@@ -59,20 +60,6 @@ impl Profile {
         }
         0.5 * (low + high)
     }
-}
-
-/// Segment index and fraction of `value` in a sorted cumulative table.
-fn locate(table: &[f32], value: f32) -> (usize, f32) {
-    let i = table
-        .partition_point(|&s| s < value)
-        .clamp(1, table.len() - 1);
-    let span = table[i] - table[i - 1];
-    let k = if span > 1e-9 {
-        (value - table[i - 1]) / span
-    } else {
-        0.0
-    };
-    (i - 1, k)
 }
 
 #[cfg(test)]
