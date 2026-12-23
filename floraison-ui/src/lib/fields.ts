@@ -77,6 +77,7 @@ export const petalFields: Field<PetalParams>[] = [
 	p('tip_curl', 'Tip curl', -1.5, 1.5),
 	p('cup', 'Cup', -1, 1, 0.01, { hint: '1 = closed tube' }),
 	p('crease', 'Crease', 0, 1),
+	p('pouch', 'Pouch', 0, 1, 0.01, { hint: '1 = half of a closed heart, as in the bleeding heart' }),
 	p('lateral_curve', 'Sideways bend', -0.5, 0.5),
 	p('twist', 'Twist', -180, 180, 1, { unit: '°' }),
 	p('ruffle_freq', 'Ruffle waves', 0, 12, 0.1),

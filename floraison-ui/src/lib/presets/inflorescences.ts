@@ -1173,42 +1173,44 @@ export const inflorescences = {
 		species: 'Lamprocapnos spectabilis',
 		group: 'Inflorescences',
 		flower: build({
-			// Two outer petals make a flat heart, two inner ones hang out of it.
+			// Each outer petal is a pouch and makes one half of the heart. Two
+			// inner ones hang out of it.
 			petals: [
-				ring(2, 0.3, -8, {
-					offset: 125,
+				ring(2, 0, 0, {
+					offset: 35,
 					shape: {
-						length: 3.5,
-						width: 4.1,
-						base_width: 0.5,
-						heart: 0.17,
-						widest: 0.24,
-						tip_sharpness: 0.9,
-						curl: 0.1,
-						tip_curl: -0.75,
-						cup: 0.36,
-						color: hex('#ea4a80'),
-						color_edge: hex('#f27aa2'),
-						resolution: 20
+						length: 3.4,
+						width: 3.9,
+						base_width: 0.3,
+						pouch: 1,
+						color: hex('#ee4d86'),
+						color_vein: hex('#e23a75'),
+						resolution: 30
 					}
 				}),
-				ring(2, 0.2, 2, {
-					offset: 215,
+				ring(2, 0.9, 1.5, {
+					offset: 125,
 					shape: {
-						length: 4.3,
-						width: 0.95,
-						base_width: 0.15,
-						widest: 0.84,
-						tip_sharpness: 0.3,
-						cup: 0.45,
+						length: 5,
+						width: 0.68,
+						base_width: 0.12,
+						widest: 0.82,
+						tip_sharpness: 0.35,
+						cup: 0.12,
 						color: hex('#fdf5f4'),
-						resolution: 10
+						resolution: 14
 					}
 				})
 			],
 			bud: hex('#e0708f'),
-			jitter: { angle: 1.5, shape: 0.1 },
-			receptacle: { height: 0.3, bulge_radius: 0.25, color: hex('#c96a84') }
+			jitter: { angle: 0, shape: 0.03, size: 0.02 },
+			receptacle: {
+				height: 0.2,
+				base_radius: 0.09,
+				bulge_radius: 0.13,
+				top_radius: 0.08,
+				color: hex('#c96a84')
+			}
 		}),
 		inflorescence: inflorescence({
 			pattern: 'Raceme',
@@ -1223,11 +1225,11 @@ export const inflorescences = {
 			angle_top: 70,
 			branch_length_bottom: 1.25,
 			branch_length_top: 0.4,
-			flower_size_bottom: 0.52,
-			flower_size_top: 0.2,
+			flower_size_bottom: 0.44,
+			flower_size_top: 0.18,
 			tropism: -1,
 			age_distribution: 0.68,
-			axis_bend: 0.6,
+			axis_bend: 0.66,
 			stem_width: 0.09,
 			stem_color: hex('#a0604e'),
 			leaves: leaves({
