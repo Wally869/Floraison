@@ -192,6 +192,14 @@ impl<'a> Blooms<'a> {
         (center, bloom.radius * k)
     }
 
+    /// The balls of the flower at `site` in world space.
+    pub(crate) fn balls(&self, site: &Site) -> impl Iterator<Item = (Vec3, f32)> + '_ {
+        let (bloom, k) = self.of(site);
+        let frame = site.frame;
+        let ball = move |(p, r): &(Vec3, f32)| (frame.point(*p * k), r * k);
+        bloom.balls.iter().map(ball)
+    }
+
     pub(crate) fn make_room(&self, layout: &mut Layout, strength: f32) {
         let count = layout.sites.len();
         if strength <= 0.0 || !(2..=MAX_FLOWERS).contains(&count) {

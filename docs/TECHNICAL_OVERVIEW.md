@@ -177,7 +177,8 @@ Each stalk is integrated from its direction. It leaves along the axis, turns to 
 
 1. Each flower is a group of 9 balls on an elastic stalk. Relaxation steps separate the balls from each other, from the stalks of their neighbors and from all branch axes. Then the stalks bend to follow. Above 800 flowers, each flower is one ball. This step is off above 2500 flowers.
 2. On trees, each blossom and each leaf looks for a free place. If it finds none, it is left out. Thus the counts in the UI are limits.
-3. A wall stands between two flowers that still touch. Petals bend back at the wall. The part near the stalk does not move.
+3. A leaf that goes through a flower or its stalk turns around the stem or bends down (`avoid_flowers`).
+4. A wall stands between two flowers that still touch. Petals bend back at the wall. The part near the stalk does not move.
 
 ### Irregular growth
 
