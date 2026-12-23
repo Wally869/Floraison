@@ -119,6 +119,7 @@ fn petals(mesh: &mut Mesh, params: &FlowerParams, profile: &Profile) {
         order: f32,
         base: Vec3,
         surface: Surface,
+        pouch: bool,
     }
     let diagram = &params.diagram;
     let jitter = &diagram.jitter;
@@ -152,6 +153,7 @@ fn petals(mesh: &mut Mesh, params: &FlowerParams, profile: &Profile) {
                         + 0.002 * noise(seed, 9),
                     base,
                     surface: Surface::of_blade(shape.color),
+                    pouch: shape.pouch > 0.5,
                 });
             }
         }
@@ -169,13 +171,15 @@ fn petals(mesh: &mut Mesh, params: &FlowerParams, profile: &Profile) {
     let mut stack = Stack::new(center, reach);
     organs.sort_by(|a, b| a.order.total_cmp(&b.order));
     for organ in &mut organs {
-        stack.add(&mut organ.sheet);
+        // A pouch is closed, so nothing can lie over it.
+        if !organ.pouch {
+            stack.add(&mut organ.sheet);
+        }
         mesh.append(&organ.sheet.mesh().made_of(organ.surface));
     }
 }
 
 impl FlowerParams {
-    /// Apply `f` to each petal-like shape, shared or per whorl.
     /// Mix `color` into all the petals.
     fn tint_petals(&mut self, color: Vec3, amount: f32) {
         let own = self.diagram.petal_whorls.iter_mut();
@@ -192,6 +196,7 @@ impl FlowerParams {
         }
     }
 
+    /// Apply `f` to each petal-like shape, shared or per whorl.
     fn for_each_shape(&mut self, mut f: impl FnMut(&mut PetalParams)) {
         f(&mut self.petal);
         f(&mut self.sepal);

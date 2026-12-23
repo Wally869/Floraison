@@ -59,6 +59,7 @@ Each whorl has:
 - **Tip sharpness**: 0 = rounded, 1 = pointed
 - **Heart-shaped base**: makes two lobes beside the attachment, as in a lilac leaf.
 - **Bud color**: color of the petals in the buds. Without it, buds are a green version of the open flower.
+- **Pouch**: makes half of a closed heart. Use two petals in a whorl, as in the bleeding heart.
 - **Tip width**: opens the tip. **Notch** and **Fringe** need it.
 - **Curl**: + = toward the flower axis (tulip), - = away from it (lily). 1 = half a turn. **Tip curl** acts at the tip only.
 - **Cup**: cross-section curve. 1 = closed tube.

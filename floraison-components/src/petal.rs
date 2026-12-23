@@ -46,6 +46,8 @@ pub struct PetalParams {
     pub cup: f32,
     /// Fold along the central vein, 0 to 1.
     pub crease: f32,
+    /// 1 = a pouch with a tip that turns up, as one half of a bleeding heart.
+    pub pouch: f32,
     /// Sideways bend in the petal plane.
     pub lateral_curve: f32,
     /// Rotation of the tip around the vein, in degrees.
@@ -85,6 +87,7 @@ impl Default for PetalParams {
             tip_curl: 0.0,
             cup: 0.0,
             crease: 0.0,
+            pouch: 0.0,
             lateral_curve: 0.0,
             twist: 0.0,
             ruffle_freq: 0.0,
@@ -172,6 +175,48 @@ impl PetalParams {
         -corner * s.powi(4) - self.notch * notch * notch.sqrt()
     }
 
+    /// Point on a pouch. Two of these on opposite sides of the axis make a
+    /// closed heart: the edges (`s` = -1 and 1) meet in the plane between them.
+    fn pouch_at(&self, s: f32, t: f32) -> Vec3 {
+        /// Distance from the axis, position along it, half thickness, and
+        /// position of the edge. The last rows are the tip that turns up.
+        const RIM: [[f32; 4]; 12] = [
+            [0.02, 0.0, 0.02, 0.0],
+            [0.17, -0.13, 0.11, 0.03],
+            [0.36, -0.13, 0.17, 0.1],
+            [0.5, 0.05, 0.2, 0.22],
+            [0.48, 0.28, 0.2, 0.4],
+            [0.36, 0.52, 0.17, 0.59],
+            [0.2, 0.75, 0.12, 0.77],
+            [0.1, 0.91, 0.08, 0.91],
+            [0.1, 1.02, 0.08, 1.02],
+            [0.2, 1.09, 0.1, 1.09],
+            [0.33, 1.04, 0.08, 1.04],
+            [0.39, 0.93, 0.01, 0.93],
+        ];
+        let last = RIM.len() - 1;
+        let place = t.clamp(0.0, 1.0) * last as f32;
+        let i = (place as usize).min(last - 1);
+        let k = place - i as f32;
+        let row = |j: usize| RIM[j.min(last)];
+        let [out, along, thick, edge] = std::array::from_fn(|c| {
+            let (a, b, d) = (row(i)[c], row(i + 1)[c], row(i + 2)[c]);
+            let before = if i == 0 { a } else { row(i - 1)[c] };
+            // Catmull-Rom.
+            let bend = 2.0 * before - 5.0 * a + 4.0 * b - d;
+            let twist = 3.0 * (a - b) + d - before;
+            a + 0.5 * k * (b - before + k * (bend + k * twist))
+        });
+        // The section is half an ellipse, and nearly flat on the tip.
+        let (sin, cos) = (0.5 * PI * s).sin_cos();
+        let round = lerp(cos, 1.0, 0.92 * smoothstep((place - 6.5) / 2.0));
+        Vec3::new(
+            self.width * thick * sin,
+            self.length * lerp(edge, along, cos),
+            -self.width * out.max(0.0) * round,
+        )
+    }
+
     fn color_at(&self, s: f32, t: f32) -> Vec3 {
         let mut color = self.color;
         if let Some(edge) = self.color_edge {
@@ -252,6 +297,13 @@ pub(crate) fn generate_sheet(params: &PetalParams, seed: u32) -> Sheet {
     };
     let mut points = surface.sample(cols, rows);
     let stride = cols + 1;
+    if params.pouch > 0.0 {
+        for (i, point) in points.iter_mut().enumerate() {
+            let s = 2.0 * (i % stride) as f32 / cols as f32 - 1.0;
+            let t = row_position((i / stride) as f32 / rows as f32);
+            *point = point.lerp(params.pouch_at(s, t), params.pouch.min(1.0));
+        }
+    }
 
     // Waves and teeth have a higher frequency than the control net can carry.
     // Apply them to the sampled surface.
@@ -319,6 +371,19 @@ mod tests {
         let xs = mesh.positions.iter().filter(|p| (p.y - y).abs() < 0.15);
         let (low, high) = xs.fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.x), h.max(p.x)));
         high - low
+    }
+
+    #[test]
+    fn pouch_stays_on_its_side_of_the_axis() {
+        let p = PetalParams {
+            pouch: 1.0,
+            width: 3.0,
+            ..Default::default()
+        };
+        let mesh = generate(&p);
+        assert!(mesh.positions.iter().all(|p| p.z <= 1e-4));
+        let far = mesh.positions.iter().map(|p| p.z).fold(0.0, f32::min);
+        assert!(far < -1.3);
     }
 
     #[test]

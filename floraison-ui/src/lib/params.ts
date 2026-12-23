@@ -23,6 +23,7 @@ export interface PetalParams {
 	tip_curl: number;
 	cup: number;
 	crease: number;
+	pouch: number;
 	lateral_curve: number;
 	twist: number;
 	ruffle_freq: number;
@@ -274,6 +275,7 @@ export const petal = (p: Partial<PetalParams> = {}): PetalParams => ({
 	tip_curl: 0,
 	cup: 0,
 	crease: 0,
+	pouch: 0,
 	lateral_curve: 0,
 	twist: 0,
 	ruffle_freq: 0,
