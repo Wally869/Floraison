@@ -85,7 +85,7 @@ Set the checkbox to put the flower on a plant.
 - **Age**: 0 = all buds, 1 = all open
 - **Down angle**: 0° = along the stem, 90° = horizontal
 - **Sag**: long and thin stalks bend down from their own weight. **Stem hardness** decreases it.
-- **Natural variation**: **Irregularity** changes angles, lengths and bends. **Room between flowers** makes flowers push each other apart.
+- **Natural variation**: **Irregularity** changes angles, lengths, bends and the outline, and leaves gaps. **Room between flowers** makes flowers push each other apart.
 - **Tropism**: negative = flowers droop, positive = flowers go up
 - **Axis sketch**: draw the stem with one stroke. The generator adds depth.
 - **Leaves** and **Bracts**
@@ -100,7 +100,7 @@ With one model, buds are automatic. Click **+** to add a model. Each model gets 
 - **Rotate**: drag. **Zoom**: wheel or pinch. **Pan**: right-click drag or two fingers.
 - **Center**: shows the complete model
 - **Stylized / Realistic**: rendering style. In the realistic style, light goes through the petals, and the picture becomes better during some seconds after the camera stops. **PNG** always waits for the best quality
-- **View**: shadows, wireframe, axes, colors and light. In the realistic style also the garden background and the depth blur
+- **View**: shadows, wireframe, axes, colors and light. In the realistic style also the garden background and the depth blur (off by default)
 
 ---
 

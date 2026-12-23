@@ -172,9 +172,15 @@ Each stalk is integrated from its direction. It leaves along the axis, turns to 
 
 `spacing.rs` prevents flowers that go through each other:
 
-1. Each flower is a group of 9 balls on an elastic stalk. Relaxation steps separate the balls, then the stalks bend to follow. This step is off above 800 flowers.
+1. Each flower is a group of 9 balls on an elastic stalk. Relaxation steps separate the balls from each other, from the stalks of their neighbors and from all branch axes. Then the stalks bend to follow. Above 800 flowers, each flower is one ball. This step is off above 2500 flowers.
 2. On trees, each blossom and each leaf looks for a free place. If it finds none, it is left out. Thus the counts in the UI are limits.
 3. A wall stands between two flowers that still touch. Petals bend back at the wall. The part near the stalk does not move.
+
+### Irregular growth
+
+Independent random values for each branch cancel out, and the outline stays regular. Thus `trend` in `layout.rs` gives slow changes along and around the axis: neighbors are similar, but one side or one part of the plant is larger, older or more open. Some branches do not develop. The stalks of an umbel start side by side on a small dome.
+
+The base of a leaf lies around its stem (`wrap` in `assemble.rs`), also when it is wider than the stem.
 
 ### Stamens and pistils
 

@@ -687,6 +687,7 @@ pub(crate) fn layout_tree<'a>(
             shape: &tree.leaf,
             matrix: Frame::facing(position, direction).matrix(scale),
             variant: random.index,
+            clasp: None,
         });
     }
     out
@@ -738,6 +739,7 @@ pub(crate) fn fallen_petals<'a>(tree: &TreeParams, petal: &'a PetalParams) -> Ve
                 shape: petal,
                 matrix: frame.matrix(tree.blossom_size * 0.9),
                 variant: i,
+                clasp: None,
             }
         })
         .collect()

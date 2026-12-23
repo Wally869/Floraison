@@ -109,7 +109,9 @@ Tissue readBlade( vec3 color, bool isLeaf, bool isBack ) {
 	}
 	// The rows of the mesh are denser near the tip.
 	float along = isTube ? vUv.y : 1.0 - pow( 1.0 - min( vUv.y, 0.99999 ), 1.5 );
-	float layer = isLeaf ? ${PETAL_LAYERS}.0 + mod( seed, ${LEAF_LAYERS}.0 ) : mod( floor( seed / 2.0 ), ${PETAL_LAYERS}.0 );
+	// Long narrow leaves, as of tulips and grasses, have parallel veins.
+	bool isNet = isLeaf && ratio > 0.4;
+	float layer = isNet ? ${PETAL_LAYERS}.0 + mod( seed, ${LEAF_LAYERS}.0 ) : mod( floor( seed / 2.0 ), ${PETAL_LAYERS}.0 );
 	vec4 blade = texture( blades, vec3( across, along, layer ) );
 
 	vec2 place = vec2( vUv.x * ratio, along ) + vec2( fract( seed * 0.137 ), fract( seed * 0.731 ) );
