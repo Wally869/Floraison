@@ -4,14 +4,21 @@ import { inflorescence, leaves } from '../params';
 import { build, fill, hex, pair, ring, single, spiral, type Preset } from './build';
 
 /** A short stalk that turns the face of the flower to the viewer. */
-const nodding = (bend: number, stem: string, length = 4) =>
+const nodding = (
+	bend: number,
+	stem: string,
+	length = 4,
+	leaf: Parameters<typeof leaves>[0] | null = null,
+	stem_width = 0.12
+) =>
 	inflorescence({
 		pattern: 'Solitary',
 		peduncle_length: length,
 		flower_size_top: 1,
 		axis_bend: bend,
-		stem_width: 0.12,
-		stem_color: hex(stem)
+		stem_width,
+		stem_color: hex(stem),
+		leaves: leaf && leaves(leaf)
 	});
 
 const center = [ring(1, 0, 0)];
@@ -52,8 +59,23 @@ export const singleFlowers = {
 				color: hex('#e6edc0'),
 				anther_color: hex('#b5541c')
 			},
-			pistil: { length: 3.1, stigma_radius: 0.13, stigma_lobes: 3 }
-		})
+			pistil: { length: 3.1, stigma_radius: 0.08, stigma_lobes: 3 }
+		}),
+		inflorescence: nodding(
+			0.34,
+			'#5d8a45',
+			9,
+			{
+				petiole: 0,
+				count: 16,
+				start: 0.05,
+				end: 0.8,
+				angle: 62,
+				top_scale: 0.6,
+				shape: { length: 3.2, width: 0.42, base_width: 0.3, curl: -0.25 }
+			},
+			0.13
+		)
 	},
 	tulip: {
 		name: 'Tulip',
@@ -125,23 +147,23 @@ export const singleFlowers = {
 		flower: build({
 			// The bend of the petals opens from the heart to the edge.
 			petals: [
-				spiral(9, [0.05, 0.3], [2, 16], {
-					innerScale: 0.55,
-					scale: 0.82,
+				spiral(7, [0.03, 0.2], [0, 6], {
+					innerScale: 0.8,
+					scale: 1.08,
 					shape: {
-						length: 2.4,
-						width: 2.3,
+						length: 2.5,
+						width: 1.7,
 						base_width: 1,
 						widest: 0.6,
 						tip_sharpness: 0.1,
-						curl: 0.1,
-						tip_curl: 0.05,
-						cup: 0.55,
+						curl: 0.07,
+						tip_curl: -0.12,
+						cup: 0.62,
 						color: hex('#c2183c'),
 						color_base: hex('#8f0f2c')
 					}
 				}),
-				spiral(16, [0.32, 0.6], [22, 74], { innerScale: 0.9, scale: 1.12 })
+				spiral(13, [0.26, 0.6], [12, 92], { innerScale: 1, scale: 1.12 })
 			],
 			sepals: [ring(5, 0.75, 110)],
 			petal: {
@@ -149,10 +171,10 @@ export const singleFlowers = {
 				width: 2.6,
 				base_width: 1,
 				widest: 0.62,
-				tip_sharpness: 0.12,
-				curl: 0.24,
-				tip_curl: -0.34,
-				cup: 0.24,
+				tip_sharpness: 0.22,
+				curl: 0.2,
+				tip_curl: -0.55,
+				cup: 0.22,
 				ruffle_freq: 1.5,
 				ruffle_amp: 0.06,
 				color: hex('#d2264a'),
@@ -161,7 +183,30 @@ export const singleFlowers = {
 			sepal: { length: 1.8, width: 0.55, curl: -0.2 },
 			receptacle: { top_radius: 0.36, bulge_radius: 0.42, height: 0.7 },
 			jitter: { angle: 7, size: 0.06, position: 0.01 }
-		})
+		}),
+		inflorescence: nodding(
+			0.12,
+			'#4d7a3c',
+			8,
+			{
+				petiole: 0.7,
+				leaflets: 5,
+				count: 5,
+				start: 0.12,
+				end: 0.72,
+				angle: 55,
+				top_scale: 0.7,
+				shape: {
+					length: 1.7,
+					width: 1.15,
+					base_width: 0.2,
+					widest: 0.42,
+					tip_sharpness: 0.75,
+					color: hex('#2f6433')
+				}
+			},
+			0.13
+		)
 	},
 	poppy: {
 		name: 'Poppy',
@@ -178,10 +223,10 @@ export const singleFlowers = {
 				widest: 0.62,
 				tip_sharpness: 0,
 				tip_width: 0.35,
-				curl: 0.22,
+				curl: 0.14,
 				cup: 0.2,
-				ruffle_freq: 3.5,
-				ruffle_amp: 0.16,
+				ruffle_freq: 2.5,
+				ruffle_amp: 0.1,
 				color: hex('#e2321f'),
 				color_base: hex('#1d1016'),
 				base_extent: 0.42,
@@ -202,27 +247,43 @@ export const singleFlowers = {
 				ovary_length: 0.8,
 				base_radius: 0.2,
 				tip_radius: 0.28,
-				stigma_radius: 0.09,
-				stigma_lobes: 9,
+				stigma_radius: 0.31,
+				stigma_lobes: 1,
 				color: hex('#a9bd7e'),
-				stigma_color: hex('#3a2436')
+				stigma_color: hex('#6f7f4a')
 			},
 			jitter: { angle: 5, size: 0.08 }
-		})
+		}),
+		inflorescence: nodding(
+			0.3,
+			'#6d8f4e',
+			9,
+			{
+				petiole: 0.5,
+				leaflets: 11,
+				count: 5,
+				start: 0.02,
+				end: 0.4,
+				angle: 48,
+				top_scale: 0.6,
+				shape: { length: 1.3, width: 0.38, base_width: 0.2, color: hex('#6a9350') }
+			},
+			0.08
+		)
 	},
 	hibiscus: {
 		name: 'Hibiscus',
 		species: 'Hibiscus rosa-sinensis',
 		group: 'Single flowers',
 		flower: build({
-			petals: [ring(5, 0.6, 58)],
+			petals: [ring(5, 0.6, 66)],
 			sepals: [ring(5, 0.75, 35, { offset: 36 })],
 			// The stamens grow from a column around the style.
 			stamens: [spiral(60, [0.04, 0.42], [40, 85])],
 			pistils: center,
 			petal: {
 				length: 3.8,
-				width: 3.2,
+				width: 2.9,
 				base_width: 0.6,
 				widest: 0.68,
 				tip_sharpness: 0.05,
@@ -230,16 +291,16 @@ export const singleFlowers = {
 				tip_curl: -0.22,
 				cup: 0.12,
 				lateral_curve: 0.08,
-				ruffle_freq: 3,
-				ruffle_amp: 0.16,
-				color: hex('#f0527c'),
+				ruffle_freq: 2.2,
+				ruffle_amp: 0.1,
+				color: hex('#ee3f6e'),
 				color_base: hex('#8a0c34'),
 				base_extent: 0.38,
 				color_vein: hex('#e23a68'),
 				resolution: 24
 			},
 			receptacle: {
-				height: 3.4,
+				height: 3.9,
 				base_radius: 0.18,
 				bulge_radius: 0.12,
 				top_radius: 0.07,
@@ -265,7 +326,21 @@ export const singleFlowers = {
 				stigma_color: hex('#c9143f')
 			},
 			sepal: { length: 1.6, width: 0.7 }
-		})
+		}),
+		inflorescence: nodding(
+			0.4,
+			'#6d7a45',
+			5,
+			{
+				petiole: 0.35,
+				count: 5,
+				start: 0.1,
+				end: 0.75,
+				angle: 60,
+				shape: { length: 3.6, width: 2.3, base_width: 0.3, widest: 0.38, color: hex('#2f6b2c') }
+			},
+			0.13
+		)
 	},
 	anemone: {
 		name: 'Anemone',
@@ -306,7 +381,33 @@ export const singleFlowers = {
 				color: hex('#1c1a2b'),
 				stigma_color: hex('#2a2740')
 			}
-		})
+		}),
+		inflorescence: nodding(
+			0.24,
+			'#6f8a52',
+			7,
+			{
+				// The involucre: a whorl of divided leaves below the flower.
+				petiole: 0.12,
+				leaflets: 7,
+				leaflet_fan: 0.9,
+				count: 6,
+				per_node: 3,
+				start: 0.05,
+				end: 0.68,
+				angle: 58,
+				rotation_angle: 60,
+				top_scale: 0.75,
+				shape: {
+					length: 1.9,
+					width: 0.42,
+					base_width: 0.12,
+					tip_sharpness: 1,
+					color: hex('#5f8f45')
+				}
+			},
+			0.11
+		)
 	},
 	cosmos: {
 		name: 'Cosmos',
@@ -343,16 +444,34 @@ export const singleFlowers = {
 				anther_color: hex('#f3c52e')
 			},
 			jitter: { angle: 3 }
-		})
+		}),
+		inflorescence: nodding(
+			0.32,
+			'#6a9148',
+			9,
+			{
+				petiole: 0.6,
+				leaflets: 15,
+				count: 8,
+				per_node: 2,
+				start: 0.05,
+				end: 0.75,
+				angle: 45,
+				rotation_angle: 90,
+				top_scale: 0.7,
+				shape: { length: 1.5, width: 0.11, base_width: 0.07, widest: 0.4, resolution: 5 }
+			},
+			0.08
+		)
 	},
 	cherry: {
 		name: 'Cherry blossom',
 		species: 'Prunus serrulata',
 		group: 'Single flowers',
 		flower: build({
-			petals: [ring(5, 0.55, 72)],
+			petals: [ring(5, 0.4, 78)],
 			sepals: [ring(5, 0.75, 95, { offset: 36 })],
-			stamens: [spiral(24, [0.2, 0.45], [12, 50])],
+			stamens: [spiral(24, [0.12, 0.32], [12, 52])],
 			pistils: center,
 			petal: {
 				length: 1.9,
@@ -361,8 +480,8 @@ export const singleFlowers = {
 				widest: 0.58,
 				tip_sharpness: 0.05,
 				tip_width: 0.42,
-				notch: 0.16,
-				curl: 0.1,
+				notch: 0.22,
+				curl: 0.06,
 				cup: 0.16,
 				color: hex('#fbdbe6'),
 				color_base: hex('#e88aa9'),
@@ -370,7 +489,15 @@ export const singleFlowers = {
 				resolution: 18
 			},
 			sepal: { length: 1, width: 0.4, color: hex('#8d4a4c') },
-			receptacle: { height: 0.7, color: hex('#9a5a55') },
+			receptacle: {
+				height: 0.6,
+				base_radius: 0.07,
+				bulge_radius: 0.17,
+				top_radius: 0.15,
+				bulge_position: 0.8,
+				dome: 0,
+				color: hex('#a8736a')
+			},
 			stamen: {
 				filament_length: 0.95,
 				filament_radius: 0.013,
@@ -382,7 +509,8 @@ export const singleFlowers = {
 			},
 			pistil: { length: 1, base_radius: 0.03, tip_radius: 0.025, stigma_radius: 0.05 },
 			jitter: { angle: 4, size: 0.06 }
-		})
+		}),
+		inflorescence: nodding(0.36, '#8a7a45', 3.5, null, 0.06)
 	},
 	lotus: {
 		name: 'Sacred lotus',
@@ -433,7 +561,8 @@ export const singleFlowers = {
 				stigma_color: hex('#9aa83a')
 			},
 			jitter: { angle: 3, size: 0.05 }
-		})
+		}),
+		inflorescence: nodding(0.08, '#7c9a55', 7, null, 0.15)
 	},
 	passionflower: {
 		name: 'Passion flower',
@@ -511,15 +640,38 @@ export const singleFlowers = {
 				color: hex('#6b3350'),
 				stigma_color: hex('#59284a')
 			}
-		})
+		}),
+		inflorescence: nodding(
+			0.5,
+			'#6f9148',
+			5,
+			{
+				petiole: 0.5,
+				leaflets: 5,
+				leaflet_fan: 1,
+				count: 3,
+				start: 0.1,
+				end: 0.6,
+				angle: 70,
+				top_scale: 0.8,
+				shape: {
+					length: 2.6,
+					width: 0.85,
+					base_width: 0.35,
+					tip_sharpness: 0.5,
+					color: hex('#4a7f3a')
+				}
+			},
+			0.09
+		)
 	},
 	carnation: {
 		name: 'Carnation',
 		species: 'Dianthus caryophyllus',
 		group: 'Single flowers',
 		flower: build({
-			petals: [spiral(34, [0.03, 0.42], [6, 84], { innerScale: 0.8, scale: 1 })],
-			sepals: [ring(5, 0.6, 4)],
+			petals: [spiral(38, [0.01, 0.17], [3, 80], { innerScale: 0.85, scale: 1 })],
+			sepals: [ring(5, 0.26, 4)],
 			petal: {
 				length: 2.6,
 				width: 1.9,
@@ -527,18 +679,43 @@ export const singleFlowers = {
 				widest: 0.85,
 				tip_sharpness: 0,
 				tip_width: 0.8,
-				fringe: 0.045,
+				fringe: 0.075,
 				curl: 0.06,
-				ruffle_freq: 1.7,
-				ruffle_amp: 0.15,
+				ruffle_freq: 1.5,
+				ruffle_amp: 0.11,
 				color: hex('#f05f7e'),
 				color_edge: hex('#fbc4cd'),
 				resolution: 26
 			},
-			sepal: { length: 1.4, width: 0.75, base_width: 0.5, cup: 0.35 },
-			receptacle: { height: 0.5, top_radius: 0.32, bulge_radius: 0.36, dome: 0.3 },
+			sepal: { length: 1, width: 0.55, base_width: 0.45, cup: 0.3, color: hex('#7fa07a') },
+			// The long calyx tube holds the petals together.
+			receptacle: {
+				height: 1.9,
+				base_radius: 0.24,
+				top_radius: 0.4,
+				bulge_radius: 0.44,
+				dome: 0.3,
+				color: hex('#7fa07a')
+			},
 			jitter: { angle: 9, size: 0.06 }
-		})
+		}),
+		inflorescence: nodding(
+			0.2,
+			'#7fa07a',
+			8,
+			{
+				petiole: 0,
+				count: 8,
+				per_node: 2,
+				start: 0.05,
+				end: 0.75,
+				angle: 32,
+				rotation_angle: 90,
+				top_scale: 0.6,
+				shape: { length: 3.4, width: 0.3, base_width: 0.26, curl: -0.4, color: hex('#86a884') }
+			},
+			0.11
+		)
 	},
 
 	daisy: {
@@ -579,7 +756,30 @@ export const singleFlowers = {
 				anther_color: hex('#f5c62c')
 			},
 			jitter: { angle: 3, size: 0.06 }
-		})
+		}),
+		inflorescence: nodding(
+			0.26,
+			'#5f8a42',
+			8.5,
+			{
+				petiole: 0.3,
+				count: 7,
+				start: 0.02,
+				end: 0.6,
+				angle: 42,
+				top_scale: 0.4,
+				shape: {
+					length: 2.6,
+					width: 0.65,
+					base_width: 0.15,
+					widest: 0.7,
+					tip_sharpness: 0.2,
+					ruffle_freq: 6,
+					ruffle_amp: 0.08
+				}
+			},
+			0.09
+		)
 	},
 	sunflower: {
 		name: 'Sunflower',
@@ -638,9 +838,9 @@ export const singleFlowers = {
 				top_scale: 0.7,
 				shape: {
 					length: 4.6,
-					width: 3,
+					width: 3.9,
 					base_width: 0.3,
-					widest: 0.35,
+					widest: 0.27,
 					tip_sharpness: 0.95,
 					curl: -0.25,
 					crease: 0.2,
@@ -670,14 +870,32 @@ export const singleFlowers = {
 				resolution: 9
 			},
 			receptacle: { height: 0.5, bulge_radius: 0.6, top_radius: 0.6, dome: 0.65 }
-		})
+		}),
+		inflorescence: nodding(
+			0.2,
+			'#5a7f45',
+			8,
+			{
+				petiole: 0.5,
+				leaflets: 5,
+				count: 6,
+				per_node: 2,
+				start: 0.1,
+				end: 0.7,
+				angle: 58,
+				rotation_angle: 90,
+				top_scale: 0.7,
+				shape: { length: 2.2, width: 1.2, base_width: 0.25, widest: 0.4, color: hex('#3f6f38') }
+			},
+			0.13
+		)
 	},
 	echinacea: {
 		name: 'Coneflower',
 		species: 'Echinacea purpurea',
 		group: 'Heads',
 		flower: build({
-			petals: [ring(16, 0.72, 118)],
+			petals: [ring(16, 0.74, 126)],
 			stamens: [fill([0, 0.68], [0, 80])],
 			sepals: [ring(10, 0.85, 110)],
 			petal: {
@@ -706,14 +924,29 @@ export const singleFlowers = {
 			stamen: {
 				filament_length: 0.24,
 				filament_radius: 0.028,
-				anther_length: 0.16,
-				anther_width: 0.11,
+				anther_length: 0.24,
+				anther_width: 0.085,
 				segments: 4,
-				color: hex('#7a3b1d'),
-				anther_color: hex('#e2782a')
+				color: hex('#4a2a17'),
+				anther_color: hex('#d9581f')
 			},
 			jitter: { angle: 4, size: 0.06 }
-		})
+		}),
+		inflorescence: nodding(
+			0.06,
+			'#5f7f45',
+			9,
+			{
+				petiole: 0.3,
+				count: 7,
+				start: 0.03,
+				end: 0.7,
+				angle: 48,
+				top_scale: 0.5,
+				shape: { length: 3.6, width: 1.2, base_width: 0.2, widest: 0.32 }
+			},
+			0.13
+		)
 	},
 	cornflower: {
 		name: 'Cornflower',
@@ -721,7 +954,7 @@ export const singleFlowers = {
 		group: 'Heads',
 		flower: build({
 			petals: [
-				ring(10, 0.42, 66, {
+				ring(9, 0.42, 72, {
 					shape: {
 						length: 2.6,
 						width: 1.7,
@@ -736,7 +969,7 @@ export const singleFlowers = {
 						resolution: 14
 					}
 				}),
-				spiral(18, [0.02, 0.3], [6, 40], {
+				spiral(30, [0.02, 0.34], [4, 48], {
 					shape: {
 						length: 1.3,
 						width: 0.3,
@@ -746,7 +979,7 @@ export const singleFlowers = {
 						tip_width: 0.8,
 						fringe: 0.25,
 						cup: 0.4,
-						color: hex('#6a3fb8'),
+						color: hex('#5a3fc0'),
 						resolution: 7
 					}
 				})
@@ -755,8 +988,8 @@ export const singleFlowers = {
 			sepals: [spiral(30, [0.5, 0.95], [4, 18], { innerScale: 1.2, scale: 0.6 })],
 			sepal: {
 				length: 0.62,
-				width: 0.42,
-				base_width: 0.34,
+				width: 0.46,
+				base_width: 0.38,
 				tip_sharpness: 0.9,
 				cup: 0.3,
 				color_edge: hex('#5b3d2a'),
@@ -764,7 +997,22 @@ export const singleFlowers = {
 			},
 			receptacle: { height: 1.2, bulge_radius: 0.75, top_radius: 0.3, bulge_position: 0.45 },
 			jitter: { angle: 7, size: 0.08 }
-		})
+		}),
+		inflorescence: nodding(
+			0.2,
+			'#8aa07a',
+			8.5,
+			{
+				petiole: 0,
+				count: 10,
+				start: 0.03,
+				end: 0.85,
+				angle: 34,
+				top_scale: 0.5,
+				shape: { length: 3.2, width: 0.26, base_width: 0.16, curl: -0.18, color: hex('#8fa888') }
+			},
+			0.08
+		)
 	},
 
 	daffodil: {
@@ -784,7 +1032,7 @@ export const singleFlowers = {
 				twist: 14,
 				cup: 0.1,
 				curl: 0.06,
-				color: hex('#fbe66a')
+				color: hex('#fbdc3a')
 			},
 			// The crown.
 			tube: {
@@ -834,19 +1082,45 @@ export const singleFlowers = {
 				length: 3,
 				base_radius: 0.35,
 				throat_radius: 0.95,
-				mouth_radius: 1.35,
-				rim_curl: 0.4,
+				mouth_radius: 1.3,
+				rim_curl: 0.55,
 				lobes: 5,
-				lobe_depth: 0.26,
+				lobe_depth: 0.18,
 				lobe_sharpness: 0.65,
-				color: hex('#7567d6'),
-				color_throat: hex('#a79bec'),
+				color: hex('#6f4fc8'),
+				color_throat: hex('#9a86e4'),
 				throat_extent: 0.5,
-				resolution: 18
+				color_inside: hex('#b9a8ee'),
+				resolution: 14
 			},
 			sepal: { length: 1.3, width: 0.5 },
 			stamen: { filament_length: 0.8, anther_length: 0.4 },
-			pistil: { length: 2.4, stigma_lobes: 3, stigma_radius: 0.11, color: hex('#ece8f7') }
+			pistil: { length: 2.4, stigma_lobes: 3, stigma_radius: 0.07, color: hex('#ece8f7') }
+		}),
+		inflorescence: inflorescence({
+			pattern: 'Raceme',
+			branch_count: 13,
+			peduncle_length: 4,
+			internode_bottom: 0.95,
+			internode_top: 0.5,
+			angle_bottom: 78,
+			angle_top: 25,
+			branch_length_bottom: 1.1,
+			branch_length_top: 0.35,
+			flower_size_bottom: 0.72,
+			flower_size_top: 0.4,
+			tropism: -0.12,
+			age_distribution: 0.68,
+			stem_width: 0.15,
+			leaves: leaves({
+				petiole: 0.1,
+				count: 12,
+				start: 0.02,
+				end: 0.75,
+				angle: 55,
+				top_scale: 0.45,
+				shape: { length: 3.4, width: 1, base_width: 0.3 }
+			})
 		})
 	},
 	morningGlory: {
@@ -861,19 +1135,43 @@ export const singleFlowers = {
 				length: 3.4,
 				base_radius: 0.2,
 				throat_radius: 0.42,
-				mouth_radius: 2.5,
+				mouth_radius: 2.7,
 				rim_curl: 0.16,
 				lobes: 5,
 				lobe_depth: 0.035,
 				lobe_sharpness: 0.6,
-				color: hex('#3f6fe0'),
+				color: hex('#3a5fdc'),
 				color_throat: hex('#fdf9d8'),
-				throat_extent: 0.62,
+				throat_extent: 0.5,
+				color_star: hex('#8f8fe8'),
 				resolution: 22
 			},
 			stamen: { filament_length: 1.9, anther_length: 0.18, color: hex('#ffffff') },
 			pistil: { length: 2.1, stigma_radius: 0.1, color: hex('#ffffff') }
-		})
+		}),
+		inflorescence: nodding(
+			0.42,
+			'#6f8f4a',
+			6,
+			{
+				petiole: 0.7,
+				count: 4,
+				start: 0.05,
+				end: 0.75,
+				angle: 75,
+				top_scale: 0.75,
+				shape: {
+					length: 3,
+					width: 2.7,
+					base_width: 0.5,
+					widest: 0.22,
+					tip_sharpness: 0.85,
+					crease: 0.2,
+					color: hex('#5f9a45')
+				}
+			},
+			0.08
+		)
 	},
 	snowdrop: {
 		name: 'Snowdrop',
@@ -881,8 +1179,8 @@ export const singleFlowers = {
 		group: 'Bells and trumpets',
 		flower: build({
 			petals: [
-				ring(3, 0.6, 20, { offset: 90 }),
-				ring(3, 0.45, 8, {
+				ring(3, 0.6, 36, { offset: 90 }),
+				ring(3, 0.45, 12, {
 					offset: 30,
 					shape: {
 						length: 1.25,
@@ -894,7 +1192,7 @@ export const singleFlowers = {
 						notch: 0.2,
 						cup: 0.36,
 						color: hex('#fdfffb'),
-						color_edge: hex('#5fa04a')
+						color_edge: hex('#3f8f36')
 					}
 				})
 			],
@@ -903,14 +1201,14 @@ export const singleFlowers = {
 				length: 2.4,
 				width: 1.25,
 				base_width: 0.28,
-				widest: 0.6,
+				widest: 0.62,
 				tip_sharpness: 0.3,
-				curl: 0.12,
-				cup: 0.36,
+				curl: 0.14,
+				cup: 0.24,
 				color: hex('#fcfefb')
 			},
 			stamen: { filament_length: 0.3, anther_length: 0.5 },
-			receptacle: { height: 0.8, bulge_radius: 0.42, top_radius: 0.2, color: hex('#5c8f45') }
+			receptacle: { height: 0.8, bulge_radius: 0.34, top_radius: 0.2, color: hex('#5c8f45') }
 		}),
 		inflorescence: inflorescence({
 			pattern: 'Solitary',
@@ -935,21 +1233,24 @@ export const singleFlowers = {
 		species: 'Zantedeschia aethiopica',
 		group: 'Bells and trumpets',
 		flower: build({
-			// A spadix (many flowers on a thick stalk) in one large spathe.
-			petals: [single(90, 0.93, 12)],
+			// A spadix (many flowers on a thick stalk) in one large spathe. The
+			// spathe is a funnel that is open on one side and has one tip.
 			stamens: [fill([0, 0.8], [5, 88])],
-			petal: {
+			tube: {
+				radius: 0.93,
 				length: 5.6,
-				width: 6,
-				base_width: 1.5,
-				widest: 0.6,
-				tip_sharpness: 0.6,
-				curl: -0.06,
-				tip_curl: -0.4,
-				cup: 0.62,
+				base_radius: 0.42,
+				throat_radius: 0.8,
+				mouth_radius: 3,
+				rim_curl: 0.34,
+				lobes: 1,
+				lobe_depth: 0.42,
+				lobe_sharpness: 1,
 				color: hex('#fdfcf5'),
-				color_base: hex('#b9cc7a'),
-				resolution: 28
+				color_throat: hex('#c3d28a'),
+				throat_extent: 0.28,
+				color_inside: hex('#fdfbe9'),
+				resolution: 24
 			},
 			receptacle: {
 				height: 2.8,
@@ -973,8 +1274,26 @@ export const singleFlowers = {
 			pattern: 'Solitary',
 			peduncle_length: 8,
 			flower_size_top: 1,
-			axis_bend: 0.12,
-			stem_width: 0.24
+			axis_bend: 0.34,
+			stem_width: 0.24,
+			leaves: leaves({
+				petiole: 1.1,
+				count: 3,
+				start: 0,
+				end: 0.05,
+				angle: 24,
+				top_scale: 0.85,
+				shape: {
+					length: 4.6,
+					width: 2.9,
+					base_width: 0.5,
+					widest: 0.25,
+					tip_sharpness: 0.8,
+					ruffle_freq: 1.5,
+					ruffle_amp: 0.12,
+					color: hex('#3f7a3a')
+				}
+			})
 		})
 	},
 
@@ -997,8 +1316,8 @@ export const singleFlowers = {
 						curl: 0.14,
 						tip_curl: -0.5,
 						cup: 0.2,
-						color: hex('#c2256f'),
-						color_base: hex('#f1c232')
+						color: hex('#fbf3ee'),
+						color_base: hex('#f0b92a')
 					}
 				}),
 				pair(-28, 0.28, 34, {
@@ -1010,8 +1329,8 @@ export const singleFlowers = {
 						tip_sharpness: 0.1,
 						curl: 0.35,
 						cup: 0.3,
-						color: hex('#d24a8a'),
-						color_base: hex('#f3cf4a')
+						color: hex('#fdf3d8'),
+						color_base: hex('#b8332f')
 					}
 				})
 			],
@@ -1024,9 +1343,9 @@ export const singleFlowers = {
 				tip_sharpness: 0.1,
 				cup: -0.05,
 				curl: 0.05,
-				color: hex('#f4d3e6'),
-				color_base: hex('#c94d92'),
-				color_vein: hex('#e3a3cb'),
+				color: hex('#fdfbfd'),
+				color_base: hex('#f3e6ee'),
+				color_vein: hex('#faf1f6'),
 				resolution: 20
 			},
 			sepal: {
@@ -1037,8 +1356,8 @@ export const singleFlowers = {
 				tip_sharpness: 0.35,
 				cup: 0.06,
 				resolution: 16,
-				color: hex('#f1cadf'),
-				color_base: hex('#cf6aa1')
+				color: hex('#fcf9fb'),
+				color_base: hex('#e9e6cf')
 			},
 			receptacle: { height: 0.4, bulge_radius: 0.2, top_radius: 0.18, color: hex('#e9c7da') },
 			pistil: {
@@ -1050,7 +1369,44 @@ export const singleFlowers = {
 				stigma_color: hex('#fdf5f9')
 			}
 		}),
-		inflorescence: nodding(0.45, '#6d7a45', 5)
+		// Flowers in two rows on an arched stem.
+		inflorescence: inflorescence({
+			pattern: 'Raceme',
+			branch_count: 7,
+			rotation_angle: 180,
+			peduncle_length: 9,
+			internode_bottom: 1.9,
+			internode_top: 1.2,
+			angle_bottom: 68,
+			angle_top: 40,
+			branch_length_bottom: 1.3,
+			branch_length_top: 0.6,
+			flower_size_bottom: 0.66,
+			flower_size_top: 0.5,
+			age_distribution: 0.78,
+			axis_bend: 0.5,
+			stem_width: 0.1,
+			stem_color: hex('#6d7a45'),
+			leaves: leaves({
+				petiole: 0,
+				count: 4,
+				start: 0,
+				end: 0.01,
+				angle: 62,
+				rotation_angle: 180,
+				top_scale: 0.8,
+				shape: {
+					length: 5,
+					width: 2,
+					base_width: 0.8,
+					widest: 0.6,
+					tip_sharpness: 0.2,
+					curl: -0.25,
+					crease: 0.3,
+					color: hex('#4a7a3c')
+				}
+			})
+		})
 	},
 	iris: {
 		name: 'Bearded iris',
@@ -1076,7 +1432,7 @@ export const singleFlowers = {
 						resolution: 22
 					}
 				}),
-				ring(3, 0.6, 62, { offset: 90 }),
+				ring(3, 0.6, 66, { offset: 90 }),
 				// Beards.
 				ring(3, 0.5, 58, {
 					offset: 90,
@@ -1119,14 +1475,37 @@ export const singleFlowers = {
 				cup: -0.08,
 				ruffle_freq: 2.5,
 				ruffle_amp: 0.13,
-				color: hex('#4a2c9a'),
+				color: hex('#50309f'),
 				color_base: hex('#efe6c4'),
 				base_extent: 0.4,
 				color_edge: hex('#6e4fc4'),
 				resolution: 24
 			},
 			receptacle: { height: 0.9, bulge_radius: 0.26 }
-		})
+		}),
+		inflorescence: nodding(
+			0.05,
+			'#6a8f55',
+			9,
+			{
+				petiole: 0,
+				count: 5,
+				start: 0,
+				end: 0.04,
+				angle: 12,
+				rotation_angle: 180,
+				top_scale: 0.8,
+				shape: {
+					length: 8.5,
+					width: 0.95,
+					base_width: 0.7,
+					widest: 0.35,
+					curl: -0.06,
+					color: hex('#6f9a6a')
+				}
+			},
+			0.16
+		)
 	},
 	pansy: {
 		name: 'Pansy',
@@ -1184,7 +1563,28 @@ export const singleFlowers = {
 			receptacle: { height: 0.4, top_radius: 0.16, bulge_radius: 0.2 },
 			pistil: { length: 0.22, stigma_radius: 0.13, stigma_color: hex('#e8c21e') }
 		}),
-		inflorescence: nodding(0.42, '#5a8a45', 5)
+		inflorescence: nodding(
+			0.42,
+			'#5a8a45',
+			6,
+			{
+				petiole: 0.6,
+				count: 5,
+				start: 0.02,
+				end: 0.45,
+				angle: 58,
+				shape: {
+					length: 1.9,
+					width: 1,
+					base_width: 0.2,
+					widest: 0.45,
+					tip_sharpness: 0.4,
+					ruffle_freq: 3,
+					ruffle_amp: 0.05
+				}
+			},
+			0.09
+		)
 	},
 	saxifrage: {
 		name: 'Strawberry saxifrage',
@@ -1217,7 +1617,8 @@ export const singleFlowers = {
 				tip_sharpness: 0.8,
 				color: hex('#f3b9d2'),
 				color_base: hex('#f0d13c'),
-				color_vein: hex('#d95590')
+				color_spots: hex('#c21f5c'),
+				resolution: 18
 			},
 			stamen: {
 				filament_length: 1.2,

@@ -136,7 +136,16 @@ export const inflorescences = {
 			flower_size_top: 0.42,
 			age_distribution: 0.95,
 			stem_width: 0.13,
-			stem_color: hex('#6f9350')
+			stem_color: hex('#6f9350'),
+			leaves: leaves({
+				petiole: 0,
+				count: 6,
+				start: 0,
+				end: 0.01,
+				angle: 48,
+				top_scale: 0.8,
+				shape: { length: 7, width: 1.1, base_width: 0.8, curl: -0.45, color: hex('#7f9f76') }
+			})
 		})
 	},
 	cimicifuga: {
@@ -174,7 +183,24 @@ export const inflorescences = {
 			age_distribution: 0.62,
 			axis_bend: 0.32,
 			stem_width: 0.09,
-			stem_color: hex('#6d6a42')
+			stem_color: hex('#6d6a42'),
+			leaves: leaves({
+				petiole: 0.9,
+				leaflets: 7,
+				leaflet_fan: 0.35,
+				count: 4,
+				start: 0.05,
+				end: 0.35,
+				angle: 62,
+				shape: {
+					length: 1.5,
+					width: 0.75,
+					base_width: 0.1,
+					tip_width: 0.15,
+					fringe: 0.08,
+					color: hex('#46703a')
+				}
+			})
 		})
 	},
 	brassica: {
@@ -256,20 +282,31 @@ export const inflorescences = {
 		}),
 		inflorescence: inflorescence({
 			pattern: 'Dichasium',
-			recursion_depth: 3,
+			recursion_depth: 4,
 			peduncle_length: 3.5,
-			head_length: 2.1,
+			head_length: 1.7,
 			head_ratio: 0.72,
-			branch_length_bottom: 3.4,
+			branch_length_bottom: 2.7,
 			length_ratio: 0.66,
-			angle_bottom: 52,
+			angle_bottom: 46,
 			angle_ratio: 0.92,
 			rotation_angle: 90,
-			flower_size_bottom: 0.62,
+			flower_size_bottom: 0.56,
 			size_ratio: 0.93,
 			age_distribution: 0.72,
 			tropism: 0.16,
 			stem_width: 0.09,
+			leaves: leaves({
+				petiole: 0.7,
+				leaflets: 5,
+				count: 4,
+				per_node: 2,
+				start: 0.15,
+				end: 0.85,
+				angle: 72,
+				rotation_angle: 90,
+				shape: { length: 1.7, width: 0.95, base_width: 0.2, widest: 0.3, color: hex('#4d7d3a') }
+			}),
 			bract: petal({
 				length: 1.9,
 				width: 1.1,
@@ -332,19 +369,21 @@ export const inflorescences = {
 			receptacle: { segments: 8, height: 0.4 }
 		}),
 		inflorescence: inflorescence({
-			pattern: 'Umbel',
-			branch_count: 120,
+			// Flat, with the oldest flowers at the edge.
+			pattern: 'Corymb',
+			branch_count: 150,
 			peduncle_length: 6,
-			angle_bottom: 72,
-			angle_top: 0,
-			branch_length_bottom: 4.9,
-			branch_length_top: 3.7,
-			flower_size_bottom: 0.44,
-			flower_size_top: 0.34,
+			internode_bottom: 0.012,
+			internode_top: 0.006,
+			angle_bottom: 68,
+			angle_top: 5,
+			branch_length_top: 1.5,
+			flower_size_bottom: 0.36,
+			flower_size_top: 0.75,
 			// The older half of the age range starts at 0.92: 9 sterile flowers.
-			age_distribution: 0.272,
-			tropism: 0.25,
-			stem_width: 0.14,
+			age_distribution: 0.267,
+			irregularity: 0.12,
+			stem_width: 0.1,
 			stem_color: hex('#6c8a5a'),
 			leaves: leaves({
 				count: 4,
@@ -423,8 +462,8 @@ export const inflorescences = {
 				tip_curl: -0.4,
 				color: hex('#d8709c'),
 				color_base: hex('#7f2350'),
-				color_vein: hex('#a53a6c'),
-				resolution: 14
+				color_spots: hex('#5a1236'),
+				resolution: 20
 			},
 			stamen: {
 				filament_length: 2,
@@ -471,10 +510,10 @@ export const inflorescences = {
 		flower: build({
 			tube: {
 				radius: 0.4,
-				length: 2.2,
-				base_radius: 0.35,
-				throat_radius: 0.42,
-				mouth_radius: 1.05,
+				length: 2.3,
+				base_radius: 0.3,
+				throat_radius: 0.34,
+				mouth_radius: 0.85,
 				lobes: 5,
 				lobe_depth: 0.3,
 				lobe_sharpness: 0.2,
@@ -485,31 +524,31 @@ export const inflorescences = {
 			// The dark calyx covers most of the corolla.
 			sepals: [ring(5, 1.25, 4)],
 			sepal: {
-				length: 1.5,
-				width: 0.72,
+				length: 1.7,
+				width: 0.7,
 				base_width: 0.6,
 				tip_sharpness: 0.4,
 				cup: 0.2,
 				resolution: 5,
-				color: hex('#5a4a92')
+				color: hex('#574287')
 			},
 			receptacle: { segments: 8, height: 0.3, bulge_radius: 0.4, top_radius: 0.35 }
 		}),
 		inflorescence: inflorescence({
 			pattern: 'Raceme',
-			branch_count: 64,
+			branch_count: 56,
 			branches_per_node: 8,
 			rotation_angle: 22.5,
 			peduncle_length: 10,
-			internode_bottom: 0.72,
-			internode_top: 0.42,
-			angle_bottom: 62,
-			angle_top: 22,
+			internode_bottom: 1.05,
+			internode_top: 0.5,
+			angle_bottom: 58,
+			angle_top: 24,
 			branch_length_bottom: 0.12,
 			branch_length_top: 0.05,
-			flower_size_bottom: 0.4,
+			flower_size_bottom: 0.37,
 			flower_size_top: 0.3,
-			age_distribution: 0.72,
+			age_distribution: 0.55,
 			axis_bend: 0.1,
 			stem_width: 0.09,
 			stem_color: hex('#7f9a72'),
@@ -541,9 +580,12 @@ export const inflorescences = {
 				lobes: 4,
 				lobe_depth: 0.12,
 				lobe_sharpness: 0.1,
-				color: hex('#c65fae'),
-				color_throat: hex('#f6e3f1'),
-				throat_extent: 0.35
+				color: hex('#c455a8'),
+				color_throat: hex('#dfa0d0'),
+				throat_extent: 0.3,
+				color_inside: hex('#fbeef7'),
+				color_spots: hex('#6a1440'),
+				resolution: 16
 			},
 			sepal: { length: 1.1, width: 0.7 },
 			stamen: { filament_length: 1.8 }
@@ -560,7 +602,7 @@ export const inflorescences = {
 			branch_length_top: 0.15,
 			flower_size_bottom: 0.7,
 			flower_size_top: 0.26,
-			tropism: -0.32,
+			tropism: -0.42,
 			age_distribution: 0.6,
 			stem_width: 0.17,
 			leaves: leaves({
@@ -579,11 +621,11 @@ export const inflorescences = {
 		group: 'Inflorescences',
 		flower: build({
 			tube: {
-				length: 1.7,
-				base_radius: 0.35,
+				length: 2,
+				base_radius: 0.4,
 				throat_radius: 1.05,
-				mouth_radius: 1.15,
-				rim_curl: 0.55,
+				mouth_radius: 0.85,
+				rim_curl: 0.6,
 				lobes: 6,
 				lobe_depth: 0.22,
 				lobe_sharpness: 0.5,
@@ -670,18 +712,20 @@ export const inflorescences = {
 			stem_width: 0.12,
 			stem_color: hex('#8a5a4a'),
 			leaves: leaves({
-				petiole: 0.7,
+				petiole: 0.9,
+				leaflets: 9,
 				count: 6,
 				start: 0.02,
 				end: 0.3,
 				angle: 58,
 				shape: {
-					length: 3.2,
-					width: 1.6,
+					length: 1.3,
+					width: 0.65,
+					base_width: 0.1,
 					tip_sharpness: 1,
 					fringe: 0.06,
 					ruffle_freq: 4,
-					ruffle_amp: 0.06
+					ruffle_amp: 0.03
 				}
 			}),
 			sub: inflorescence({
@@ -720,6 +764,24 @@ export const inflorescences = {
 			age_distribution: 0.9,
 			tropism: 0.35,
 			stem_width: 0.11,
+			leaves: leaves({
+				petiole: 0.7,
+				leaflets: 19,
+				count: 5,
+				start: 0.03,
+				end: 0.6,
+				angle: 48,
+				top_scale: 0.55,
+				shape: {
+					length: 1.3,
+					width: 0.22,
+					base_width: 0.08,
+					tip_width: 0.3,
+					fringe: 0.2,
+					resolution: 6,
+					color: hex('#5f8f45')
+				}
+			}),
 			// The pinnate bracts are the field mark of the species.
 			bract: petal({
 				length: 2.4,
@@ -850,12 +912,22 @@ export const inflorescences = {
 			age_distribution: 0.62,
 			stem_width: 0.14,
 			leaves: leaves({
-				petiole: 0.7,
+				petiole: 0.9,
+				leaflets: 7,
+				leaflet_fan: 1,
 				count: 5,
 				start: 0.02,
 				end: 0.26,
 				angle: 62,
-				shape: { length: 3.6, width: 2.6, base_width: 0.3, fringe: 0.18, tip_width: 0.4 }
+				shape: {
+					length: 2.3,
+					width: 0.75,
+					base_width: 0.12,
+					widest: 0.6,
+					tip_sharpness: 0.8,
+					fringe: 0.1,
+					tip_width: 0.12
+				}
 			})
 		})
 	},
@@ -912,15 +984,15 @@ export const inflorescences = {
 			age_distribution: 0.68,
 			stem_width: 0.14,
 			leaves: leaves({
-				petiole: 0.9,
-				count: 24,
-				per_node: 8,
+				petiole: 1.2,
+				leaflets: 11,
+				leaflet_fan: 1,
+				count: 7,
 				start: 0.05,
 				end: 0.27,
-				angle: 70,
-				rotation_angle: 20,
-				top_scale: 0.75,
-				shape: { length: 2.9, width: 0.7, base_width: 0.12, widest: 0.65 }
+				angle: 55,
+				top_scale: 0.7,
+				shape: { length: 2.5, width: 0.5, base_width: 0.12, widest: 0.65 }
 			})
 		})
 	},
@@ -931,21 +1003,22 @@ export const inflorescences = {
 		flower: build({
 			tube: {
 				length: 2,
-				base_radius: 0.4,
+				base_radius: 0.45,
 				throat_radius: 0.95,
-				mouth_radius: 0.6,
-				rim_curl: 0.3,
+				mouth_radius: 0.42,
+				rim_curl: 0.22,
 				lobes: 6,
 				lobe_depth: 0.12,
 				color: hex('#4654c4'),
-				color_throat: hex('#f2f4ff'),
+				color_throat: hex('#3a46ae'),
+				color_rim: hex('#f4f6ff'),
 				resolution: 9
 			},
 			receptacle: { segments: 8, height: 0.2, color: hex('#5a6ab8') }
 		}),
 		inflorescence: inflorescence({
 			pattern: 'Raceme',
-			branch_count: 62,
+			branch_count: 72,
 			peduncle_length: 7,
 			internode_bottom: 0.1,
 			internode_top: 0.05,
@@ -953,9 +1026,9 @@ export const inflorescences = {
 			angle_top: 15,
 			branch_length_bottom: 0.4,
 			branch_length_top: 0.1,
-			flower_size_bottom: 0.4,
+			flower_size_bottom: 0.38,
 			flower_size_top: 0.2,
-			tropism: -0.15,
+			tropism: -0.55,
 			age_distribution: 0.85,
 			stem_width: 0.11,
 			leaves: leaves({
@@ -994,7 +1067,7 @@ export const inflorescences = {
 				base_width: 0.4,
 				widest: 0.6,
 				tip_sharpness: 0,
-				color: hex('#6fa8ee'),
+				color: hex('#4f93ea'),
 				color_base: hex('#f4f7ff'),
 				base_extent: 0.25,
 				resolution: 9
@@ -1003,11 +1076,11 @@ export const inflorescences = {
 		// The coiled "scorpion tail" is the drepanium of paper figure 13g.
 		inflorescence: inflorescence({
 			pattern: 'Umbel',
-			branch_count: 3,
+			branch_count: 4,
 			peduncle_length: 4.5,
 			angle_bottom: 42,
 			angle_top: 34,
-			rotation_angle: 120,
+			rotation_angle: 100,
 			branch_length_bottom: 1,
 			branch_length_top: 0.6,
 			flower_size_bottom: 1,
@@ -1021,18 +1094,18 @@ export const inflorescences = {
 				peduncle_length: 1.2,
 				angle_bottom: 26,
 				angle_ratio: 1.08,
-				branch_length_bottom: 1.35,
+				branch_length_bottom: 0.72,
 				length_ratio: 0.82,
-				head_length: 0.75,
+				head_length: 0.5,
 				head_ratio: 0.85,
-				flower_size_bottom: 0.46,
+				flower_size_bottom: 0.27,
 				size_ratio: 0.88,
 				stem_width: 0.07
 			}),
 			leaves: leaves({
 				petiole: 0,
-				count: 4,
-				start: 0.1,
+				count: 7,
+				start: 0.05,
 				end: 0.85,
 				angle: 48,
 				shape: { length: 2.8, width: 0.8, base_width: 0.4 }
@@ -1046,35 +1119,36 @@ export const inflorescences = {
 		flower: build({
 			// Two outer petals make the heart, two inner ones hang out of it.
 			petals: [
-				ring(2, 0.45, 78, {
+				ring(2, 0.45, 130, {
 					shape: {
-						length: 3.3,
-						width: 2.1,
-						base_width: 1,
-						widest: 0.3,
-						tip_sharpness: 0.7,
-						curl: 0.95,
-						tip_curl: -0.75,
-						cup: 0.62,
+						length: 4.7,
+						width: 3.2,
+						base_width: 1.7,
+						widest: 0.33,
+						tip_sharpness: 0.85,
+						curl: 2.4,
+						tip_curl: -2.4,
+						cup: 0.7,
 						color: hex('#e23a72'),
-						color_edge: hex('#f27fa4'),
-						resolution: 14
+						color_edge: hex('#ee6a95'),
+						resolution: 20
 					}
 				}),
-				ring(2, 0.3, 6, {
+				ring(2, 0.2, 3, {
 					offset: 90,
 					shape: {
-						length: 3.2,
-						width: 0.85,
-						base_width: 0.4,
-						widest: 0.75,
-						tip_sharpness: 0.2,
+						length: 3.9,
+						width: 0.75,
+						base_width: 0.15,
+						widest: 0.82,
+						tip_sharpness: 0.3,
 						cup: 0.5,
 						color: hex('#fdf5f4'),
 						resolution: 10
 					}
 				})
 			],
+			jitter: { angle: 1.5, shape: 0.1 },
 			receptacle: { height: 0.3, bulge_radius: 0.25, color: hex('#c96a84') }
 		}),
 		inflorescence: inflorescence({
@@ -1097,12 +1171,14 @@ export const inflorescences = {
 			stem_width: 0.09,
 			stem_color: hex('#a0604e'),
 			leaves: leaves({
-				petiole: 0.55,
-				count: 4,
+				petiole: 0.8,
+				leaflets: 5,
+				leaflet_fan: 0.5,
+				count: 5,
 				start: 0.08,
 				end: 0.32,
 				angle: 55,
-				shape: { length: 3, width: 2, fringe: 0.22, tip_width: 0.4, base_width: 0.2 }
+				shape: { length: 2, width: 1.2, fringe: 0.16, tip_width: 0.35, base_width: 0.15 }
 			})
 		})
 	},
@@ -1294,16 +1370,16 @@ export const inflorescences = {
 			}),
 			leaves: leaves({
 				petiole: 0.12,
+				leaflets: 23,
 				count: 7,
 				start: 0.03,
 				end: 0.6,
 				angle: 42,
 				shape: {
-					length: 3.6,
-					width: 0.9,
-					base_width: 0.2,
-					ruffle_freq: 9,
-					ruffle_amp: 0.14,
+					length: 0.8,
+					width: 0.24,
+					base_width: 0.08,
+					resolution: 5,
 					color: hex('#7a9668')
 				}
 			})
@@ -1339,9 +1415,10 @@ export const inflorescences = {
 			angle_bottom: 74,
 			angle_top: 30,
 			flower_size_bottom: 0.44,
-			flower_size_top: 0.24,
-			// Unusual in this genus: the top flowers open first. Not modeled.
-			age_distribution: 0.8,
+			flower_size_top: 0.4,
+			// Unusual: the top flowers open first.
+			top_first: true,
+			age_distribution: 0.62,
 			stem_width: 0.13,
 			leaves: leaves({
 				petiole: 0,

@@ -232,6 +232,10 @@ impl FlowerParams {
                 t.throat_radius *= lerp(0.7, 1.0, o);
                 t.rim_curl *= o;
                 t.color = green.lerp(t.color, lerp(0.5, 1.0, o));
+                if o < 0.5 {
+                    // The mouth of a bud is closed.
+                    t.color_inside = None;
+                }
             }
         }
         if w > 0.0 {
@@ -258,6 +262,9 @@ impl FlowerParams {
                 t.mouth_radius *= lerp(1.0, 0.7, w);
                 fade(&mut t.color);
                 fade(&mut t.color_throat);
+                for c in [&mut t.color_star, &mut t.color_rim, &mut t.color_inside] {
+                    c.iter_mut().for_each(fade);
+                }
             }
         }
         p

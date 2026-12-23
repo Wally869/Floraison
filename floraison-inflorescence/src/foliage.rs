@@ -2,7 +2,9 @@
 
 use crate::layout::Blade;
 use floraison_components::{petal, PetalParams};
-use floraison_core::{bent_spine, lerp, noise, smoothstep, Bend, Frame, Mesh, Quat, Surface, Vec3};
+use floraison_core::{
+    bent_spine, lerp, noise, smoothstep, Bend, Frame, Mesh, Polyline, Quat, Surface, Vec3,
+};
 use std::collections::HashMap;
 use std::f32::consts::PI;
 
@@ -18,6 +20,91 @@ pub enum Base {
     Clasp(Clasp, f32),
     /// On a stalk of its own, as for most leaves.
     Stalk(Petiole),
+}
+
+/// Division of a leaf.
+#[derive(Debug, Clone, Copy)]
+pub struct Leaflets {
+    count: u32,
+    /// 0 = pairs along a midrib, 1 = all from one point.
+    fan: f32,
+}
+
+impl Default for Leaflets {
+    fn default() -> Self {
+        Self::new(1, 0.0)
+    }
+}
+
+impl Leaflets {
+    pub fn new(count: u32, fan: f32) -> Self {
+        Self {
+            count: count.clamp(1, 41),
+            fan: fan.clamp(0.0, 1.0),
+        }
+    }
+
+    /// Distance between the pairs on the midrib.
+    fn gap(self, leaflet: &PetalParams) -> f32 {
+        1.15 * leaflet.width * (1.0 - self.fan)
+    }
+
+    /// Length of the midrib below the end leaflet.
+    pub fn midrib(self, leaflet: &PetalParams) -> f32 {
+        (self.count / 2) as f32 * self.gap(leaflet)
+    }
+
+    /// All the leaflets, in the space of a simple blade.
+    fn mesh(self, leaflet: &PetalParams, color: Vec3, radius: f32, coarse: bool) -> Mesh {
+        if self.count == 1 {
+            return petal::generate(leaflet);
+        }
+        let pairs = self.count / 2;
+        let length = self.midrib(leaflet);
+        let bend = Bend {
+            curl: 0.6 * leaflet.curl,
+            ..Default::default()
+        };
+        let steps = if coarse { 2 } else { 8 };
+        let rib = Polyline::from_frames(bent_spine(length.max(1e-3), &bend, steps));
+        let mut mesh = Mesh::default();
+        if self.fan < 0.99 {
+            let segments = if coarse { 3 } else { 5 };
+            let tube = Mesh::tube(rib.frames(), segments, color, |t| {
+                radius * lerp(0.8, 0.35, t)
+            });
+            mesh.append(&tube.made_of(Surface::Stem));
+        }
+        let organ = petal::generate(leaflet);
+        // A fan opens more when it has more leaflets.
+        let widest = (0.55 * pairs as f32 + 0.45).min(2.75);
+        for pair in 0..pairs {
+            // 0 = at the stalk, 1 = near the end.
+            let t = pair as f32 / pairs as f32;
+            let base = rib.at(t);
+            let fanned = widest * (1.0 - t);
+            let angle = lerp(1.0 - 0.25 * t, fanned, self.fan);
+            // The lowest and the highest ones are smaller.
+            let size = 1.0 - 0.3 * (2.0 * t - 0.8).powi(2).min(1.0);
+            for side in [-1.0, 1.0] {
+                let place = 7 * pair + u32::from(side > 0.0);
+                let angle = side * (angle + 0.09 * noise(place, 81));
+                let droop = -0.18 + 0.16 * noise(place, 82);
+                let frame = Frame {
+                    position: base.position,
+                    rotation: base.rotation
+                        * Quat::from_rotation_z(-angle)
+                        * Quat::from_rotation_x(droop),
+                };
+                let size = size * (1.0 + 0.08 * noise(place, 83));
+                mesh.append_transformed(&organ, &frame.matrix(size));
+            }
+        }
+        if self.count % 2 == 1 {
+            mesh.append_transformed(&organ, &rib.at(1.0).matrix(1.0));
+        }
+        mesh
+    }
 }
 
 /// The part of a stem where a blade is attached.
@@ -56,15 +143,17 @@ pub(crate) fn foliage(mesh: &mut Mesh, blades: &[Blade], coarse: bool) {
             let mut shape = blade.shape.varied(1.0, variant + 1);
             shape.curl += 0.2 * noise(variant, 77);
             if coarse {
-                shape.resolution = shape.resolution.min(4);
+                let most = if blade.leaflets.count > 1 { 3 } else { 4 };
+                shape.resolution = shape.resolution.min(most);
             }
+            let leaflets = blade.leaflets;
             match &blade.base {
                 Base::Free => petal::generate(&shape),
                 Base::Clasp(_, limit) => {
                     shape.base_width = shape.base_width.min(*limit);
                     petal::generate(&shape)
                 }
-                Base::Stalk(petiole) => stalked(shape, petiole, variant, coarse),
+                Base::Stalk(petiole) => stalked(shape, petiole, leaflets, variant, coarse),
             }
         });
         let start = mesh.vertex_count();
@@ -79,7 +168,13 @@ pub(crate) fn foliage(mesh: &mut Mesh, blades: &[Blade], coarse: bool) {
 }
 
 /// A blade on its stalk. The stalk continues below the blade as its main vein.
-fn stalked(mut shape: PetalParams, petiole: &Petiole, variant: u32, coarse: bool) -> Mesh {
+fn stalked(
+    mut shape: PetalParams,
+    petiole: &Petiole,
+    leaflets: Leaflets,
+    variant: u32,
+    coarse: bool,
+) -> Mesh {
     let r = petiole.radius;
     shape.base_width = shape.base_width.min(2.2 * r);
     // The stalk starts steeper than the leaf and bends out to it.
@@ -108,7 +203,8 @@ fn stalked(mut shape: PetalParams, petiole: &Petiole, variant: u32, coarse: bool
     // It starts inside of the stem.
     let start = frames[0];
     frames[0].position = start.position - start.direction() * r;
-    if !coarse {
+    // The midrib of a compound leaf replaces the vein.
+    if !coarse && leaflets.count == 1 {
         let vein = shape.spine();
         for i in 1..=6 {
             let f = vein.at(0.1 * i as f32);
@@ -131,7 +227,8 @@ fn stalked(mut shape: PetalParams, petiole: &Petiole, variant: u32, coarse: bool
     let mut mesh = Mesh::tube(&frames, if coarse { 3 } else { 6 }, petiole.color, width)
         .shaded(|uv, color| color.lerp(pale, smoothstep((uv.y * last / steps as f32 - 0.6) / 0.6)))
         .made_of(Surface::Stem);
-    mesh.append_transformed(&petal::generate(&shape), &joint.matrix(1.0));
+    let blade = leaflets.mesh(&shape, petiole.color.lerp(pale, 0.4), r, coarse);
+    mesh.append_transformed(&blade, &joint.matrix(1.0));
     mesh
 }
 
@@ -191,5 +288,49 @@ fn wrap(mesh: &mut Mesh, start: usize, triangles: usize, clasp: &Clasp) {
     }
     for (n, new) in mesh.normals[start..].iter_mut().zip(normals) {
         *n = new.normalize_or(*n);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn leaf(count: u32, fan: f32) -> Mesh {
+        let leaflet = PetalParams::default();
+        Leaflets::new(count, fan).mesh(&leaflet, Vec3::ONE, 0.03, false)
+    }
+
+    fn height(mesh: &Mesh) -> (f32, f32) {
+        let ys = mesh.positions.iter().map(|p| p.y);
+        ys.fold((f32::MAX, f32::MIN), |(l, h), y| (l.min(y), h.max(y)))
+    }
+
+    #[test]
+    fn feather_is_longer_than_a_hand() {
+        let (feather, hand) = (leaf(9, 0.0), leaf(9, 1.0));
+        assert!(height(&feather).1 > 1.8 * height(&hand).1);
+        // The outer leaflets of a hand point backward.
+        assert!(height(&hand).0 < -1.0);
+        assert!(height(&feather).0 > -0.5);
+    }
+
+    #[test]
+    fn each_leaflet_is_one_blade() {
+        let blade = leaf(1, 0.0).vertex_count();
+        assert_eq!(leaf(7, 1.0).vertex_count(), 7 * blade);
+        assert_eq!(leaf(6, 1.0).vertex_count(), 6 * blade);
+    }
+
+    #[test]
+    fn compound_leaves_are_symmetric_and_finite() {
+        for fan in [0.0, 0.5, 1.0] {
+            let mesh = leaf(11, fan);
+            assert!(mesh.positions.iter().all(|p| p.is_finite()));
+            let mean = mesh.positions.iter().map(|p| p.x).sum::<f32>();
+            assert!(
+                (mean / mesh.vertex_count() as f32).abs() < 0.15,
+                "fan {fan}"
+            );
+        }
     }
 }

@@ -1,6 +1,6 @@
 //! Structure of an inflorescence, without any flower geometry.
 
-use crate::foliage::{Base, Clasp, Petiole};
+use crate::foliage::{Base, Clasp, Leaflets, Petiole};
 use crate::spacing::Bloom;
 use crate::{InflorescenceParams, Pattern};
 use floraison_components::PetalParams;
@@ -43,6 +43,7 @@ pub struct Blade<'a> {
     pub matrix: Mat4,
     /// Selects one of some random variants of the shape.
     pub variant: u32,
+    pub leaflets: Leaflets,
     pub base: Base,
 }
 
@@ -274,6 +275,7 @@ impl Builder<'_, '_> {
                 shape: &leaves.shape,
                 matrix: frame.matrix(scale),
                 variant: i,
+                leaflets: Leaflets::new(leaves.leaflets, leaves.leaflet_fan),
                 base: if leaves.petiole > 0.0 {
                     Base::Stalk(Petiole::new(&leaves.shape, leaves.petiole, width, color))
                 } else {
@@ -439,6 +441,7 @@ impl Builder<'_, '_> {
                 shape,
                 matrix: frame.matrix(size * self.root.scale),
                 variant: self.draws,
+                leaflets: Leaflets::default(),
                 base: if radius > 0.0 {
                     let clasp = Clasp {
                         center: base.position,
@@ -465,7 +468,8 @@ impl Builder<'_, '_> {
         let thickness = 0.45 * (16.0 / count as f32).min(1.0).powf(0.35);
         let width = 2.0 * 1.7 * thickness * p.stem_width;
         let area = TAU * (cos_center - cos_edge).abs().max(0.05);
-        let hub = if count > 1 {
+        // A few stalks fit on the end of the stem.
+        let hub = if count > 8 {
             (0.7 * count as f32 * width * width / area).sqrt()
         } else {
             0.0
@@ -577,7 +581,8 @@ impl Builder<'_, '_> {
             };
             // Indeterminate: the lower flowers open first.
             let size = if p.sub.is_some() { size * grown } else { size };
-            self.terminal(end, 1.0 - t + late, size);
+            let order = if p.top_first { t } else { 1.0 - t };
+            self.terminal(end, order + late, size);
         }
     }
 
@@ -861,6 +866,20 @@ mod tests {
             // The right side and the direction to a camera at this angle.
             assert!(top.dot(Vec3::new(cos, 0.0, -sin)) > 1.0);
             assert!(top.dot(Vec3::new(sin, 0.0, cos)).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn top_flowers_can_open_first() {
+        for top_first in [false, true] {
+            let p = InflorescenceParams {
+                top_first,
+                irregularity: 0.0,
+                ..params(Pattern::Raceme)
+            };
+            let sites = layout(&p, None).sites;
+            let (low, high) = (sites[0].age, sites[sites.len() - 1].age);
+            assert_eq!(high > low, top_first);
         }
     }
 

@@ -32,6 +32,7 @@ export interface PetalParams {
 	base_extent: number;
 	color_edge: Color | null;
 	color_vein: Color | null;
+	color_spots: Color | null;
 }
 
 export interface TubeParams {
@@ -50,6 +51,10 @@ export interface TubeParams {
 	color: Color;
 	color_throat: Color;
 	throat_extent: number;
+	color_star: Color | null;
+	color_rim: Color | null;
+	color_inside: Color | null;
+	color_spots: Color | null;
 }
 
 export interface ReceptacleParams {
@@ -150,6 +155,8 @@ export interface LeafParams {
 	rotation_angle: number;
 	top_scale: number;
 	petiole: number;
+	leaflets: number;
+	leaflet_fan: number;
 	shape: PetalParams;
 }
 
@@ -174,6 +181,7 @@ export interface InflorescenceParams {
 	head_ratio: number;
 	size_ratio: number;
 	age_distribution: number;
+	top_first: boolean;
 	wilting: number;
 	stem_width: number;
 	stem_hardness: number;
@@ -214,6 +222,8 @@ export interface TreeParams {
 	leaf_count: number;
 	leaf: PetalParams;
 	petiole: number;
+	leaflets: number;
+	leaflet_fan: number;
 	fallen_petals: number;
 	seed: number;
 }
@@ -253,6 +263,7 @@ export const petal = (p: Partial<PetalParams> = {}): PetalParams => ({
 	base_extent: 0.35,
 	color_edge: null,
 	color_vein: null,
+	color_spots: null,
 	...p
 });
 
@@ -285,6 +296,10 @@ export const tube = (p: Partial<TubeParams> = {}): TubeParams => ({
 	color: [0.55, 0.45, 0.85],
 	color_throat: [0.9, 0.9, 0.8],
 	throat_extent: 0.3,
+	color_star: null,
+	color_rim: null,
+	color_inside: null,
+	color_spots: null,
 	...p
 });
 
@@ -365,6 +380,8 @@ export const leaves = ({
 	rotation_angle: 137.5,
 	top_scale: 0.6,
 	petiole: 0.25,
+	leaflets: 1,
+	leaflet_fan: 0,
 	shape: petal({
 		width: 0.8,
 		base_width: 0.2,
@@ -400,6 +417,7 @@ export const inflorescence = (p: Partial<InflorescenceParams> = {}): Inflorescen
 	head_ratio: 0.8,
 	size_ratio: 0.9,
 	age_distribution: 0.5,
+	top_first: false,
 	wilting: 0,
 	stem_width: 0.09,
 	stem_hardness: 0,
@@ -453,6 +471,8 @@ export const tree = ({
 		...leaf
 	}),
 	petiole: 0.25,
+	leaflets: 1,
+	leaflet_fan: 0,
 	fallen_petals: 120,
 	seed: 1,
 	...p
