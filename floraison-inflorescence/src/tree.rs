@@ -711,6 +711,7 @@ pub(crate) fn layout_tree<'a>(
                 0.9 * tree.twig_width,
                 tree.bark_color,
             )),
+            node: None,
         });
     }
     out
@@ -764,6 +765,7 @@ pub(crate) fn fallen_petals<'a>(tree: &TreeParams, petal: &'a PetalParams) -> Ve
                 variant: i,
                 leaflets: Leaflets::default(),
                 base: Base::Free,
+                node: None,
             }
         })
         .collect()

@@ -1,5 +1,6 @@
 //! Structure of an inflorescence, without any flower geometry.
 
+use crate::foliage::avoid_flowers;
 use crate::foliage::{Base, Clasp, Leaflets, Petiole};
 use crate::spacing::Blooms;
 use crate::{InflorescenceParams, Pattern, RingParams};
@@ -47,6 +48,8 @@ pub struct Blade<'a> {
     pub variant: u32,
     pub leaflets: Leaflets,
     pub base: Base,
+    /// The place on the stem that a leaf can turn around to avoid flowers.
+    pub node: Option<Clasp>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -74,6 +77,9 @@ pub fn layout<'a>(params: &'a InflorescenceParams, blooms: Option<&Blooms>) -> L
     grow(params, root, params.seed, 0, &mut out);
     if let Some(blooms) = blooms {
         blooms.make_room(&mut out, params.spacing);
+        if params.spacing > 0.0 {
+            avoid_flowers(&mut out, blooms);
+        }
     }
     out
 }
@@ -296,6 +302,7 @@ impl<'a> Builder<'a, '_> {
                 } else {
                     Base::Clasp(clasp, 2.4 * width)
                 },
+                node: Some(clasp),
             });
         }
     }
@@ -468,6 +475,7 @@ impl<'a> Builder<'a, '_> {
                 } else {
                     Base::Free
                 },
+                node: None,
             });
         }
     }

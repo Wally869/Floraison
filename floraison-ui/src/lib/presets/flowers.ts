@@ -1591,7 +1591,7 @@ export const singleFlowers = {
 		)
 	},
 	saxifrage: {
-		name: 'Strawberry saxifrage',
+		name: 'Saxifrage',
 		species: 'Saxifraga stolonifera',
 		group: 'Bilateral flowers',
 		flower: build({

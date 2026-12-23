@@ -1,9 +1,10 @@
 //! Leaves and bracts to mesh, and how they join the stem.
 
-use crate::layout::Blade;
+use crate::layout::{Blade, Layout};
+use crate::spacing::{Blooms, Space};
 use floraison_components::{petal, PetalParams};
 use floraison_core::{
-    bent_spine, lerp, noise, smoothstep, Bend, Frame, Mesh, Polyline, Quat, Surface, Vec3,
+    bent_spine, lerp, noise, smoothstep, Bend, Frame, Mat4, Mesh, Polyline, Quat, Surface, Vec3,
 };
 use std::collections::HashMap;
 use std::f32::consts::PI;
@@ -134,28 +135,106 @@ impl Petiole {
     }
 }
 
+/// The mesh of a blade before it is placed.
+fn organ(blade: &Blade, coarse: bool) -> Mesh {
+    let variant = blade.variant % VARIANTS;
+    let mut shape = blade.shape.varied(1.0, variant + 1);
+    shape.curl += 0.2 * noise(variant, 77);
+    if coarse {
+        let most = if blade.leaflets.count > 1 { 3 } else { 4 };
+        shape.resolution = shape.resolution.min(most);
+    }
+    let leaflets = blade.leaflets;
+    match &blade.base {
+        Base::Free => petal::generate(&shape),
+        Base::Clasp(_, limit) => {
+            shape.base_width = shape.base_width.min(*limit);
+            petal::generate(&shape)
+        }
+        Base::Stalk(petiole) => stalked(shape, petiole, leaflets, variant, coarse),
+    }
+}
+
+/// Turn the leaves that go through a flower or its stalk to a free place. A leaf
+/// turns around the stem, or bends down.
+pub(crate) fn avoid_flowers(layout: &mut Layout, blooms: &Blooms) {
+    const TURNS: [f32; 11] = [0.0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8];
+    const TILTS: [f32; 4] = [0.0, 0.25, 0.5, 0.8];
+    if layout.foliage.iter().all(|b| b.node.is_none()) || layout.sites.len() > 2500 {
+        return;
+    }
+    let mut balls: Vec<(Vec3, f32)> = Vec::new();
+    for site in &layout.sites {
+        balls.extend(blooms.balls(site));
+        let Some(stem) = site.stalk.map(|i| &layout.stems[i]) else {
+            continue;
+        };
+        // The end at the main stem is not an obstacle.
+        for (pair, r) in stem.frames.windows(2).zip(&stem.radii).skip(1) {
+            let (a, b) = (pair[0].position, pair[1].position);
+            balls.extend([(a, *r), (a.lerp(b, 0.5), *r)]);
+        }
+    }
+    let largest = balls.iter().map(|b| b.1).fold(1e-3, f32::max);
+    let mut flowers = Space::new(1.3 * largest);
+    for (c, r) in balls {
+        flowers.add(c, r);
+    }
+    let mut leaves = Space::new(0.3);
+    for blade in &mut layout.foliage {
+        let Some(node) = blade.node else {
+            continue;
+        };
+        let mesh = organ(blade, true);
+        let place = |turn: f32, tilt: f32| {
+            let out = blade.matrix.transform_vector3(Vec3::Y - Vec3::Z);
+            let side = node.axis.cross(out).normalize_or(Vec3::X);
+            // A positive angle around `side` goes from the axis to the outside.
+            let turn = Quat::from_axis_angle(node.axis, turn) * Quat::from_axis_angle(side, tilt);
+            Mat4::from_translation(node.center)
+                * Mat4::from_quat(turn)
+                * Mat4::from_translation(-node.center)
+                * blade.matrix
+        };
+        let points = |matrix: Mat4| {
+            let points = mesh.positions.iter();
+            points.map(move |p| matrix.transform_point3(*p))
+        };
+        let count = mesh.positions.len() as f32;
+        let hits = |matrix: Mat4, space: &Space, margin: f32| {
+            let hit = |p: &Vec3| !space.is_free(*p, margin, 1.0);
+            points(matrix).filter(hit).count() as f32 / count
+        };
+        let margin = 0.03 * blade.shape.length;
+        if hits(blade.matrix, &flowers, margin) > 0.0 {
+            let mut best = (f32::MAX, blade.matrix);
+            for tilt in TILTS {
+                for turn in TURNS {
+                    let matrix = place(turn, tilt);
+                    let moved = 0.02 * (turn.abs() + 1.5 * tilt);
+                    let cost = 5.0 * hits(matrix, &flowers, margin) + moved;
+                    if cost < best.0 {
+                        let cost = cost + 0.5 * hits(matrix, &leaves, margin);
+                        if cost < best.0 {
+                            best = (cost, matrix);
+                        }
+                    }
+                }
+            }
+            blade.matrix = best.1;
+        }
+        for p in points(blade.matrix) {
+            leaves.add(p, margin);
+        }
+    }
+}
+
 pub(crate) fn foliage(mesh: &mut Mesh, blades: &[Blade], coarse: bool) {
     let mut shapes: HashMap<(*const PetalParams, u32), Mesh> = HashMap::new();
     for blade in blades {
         let variant = blade.variant % VARIANTS;
         let key = (std::ptr::from_ref(blade.shape), variant);
-        let organ = shapes.entry(key).or_insert_with(|| {
-            let mut shape = blade.shape.varied(1.0, variant + 1);
-            shape.curl += 0.2 * noise(variant, 77);
-            if coarse {
-                let most = if blade.leaflets.count > 1 { 3 } else { 4 };
-                shape.resolution = shape.resolution.min(most);
-            }
-            let leaflets = blade.leaflets;
-            match &blade.base {
-                Base::Free => petal::generate(&shape),
-                Base::Clasp(_, limit) => {
-                    shape.base_width = shape.base_width.min(*limit);
-                    petal::generate(&shape)
-                }
-                Base::Stalk(petiole) => stalked(shape, petiole, leaflets, variant, coarse),
-            }
-        });
+        let organ = shapes.entry(key).or_insert_with(|| organ(blade, coarse));
         let start = mesh.vertex_count();
         let triangles = mesh.indices.len();
         mesh.append_transformed(organ, &blade.matrix);
@@ -332,5 +411,41 @@ mod tests {
                 "fan {fan}"
             );
         }
+    }
+
+    #[test]
+    fn leaves_turn_away_from_flowers() {
+        use crate::{InflorescenceParams, LeafParams, Pattern};
+        use floraison_components::FlowerParams;
+        let p = InflorescenceParams {
+            pattern: Pattern::Raceme,
+            branch_count: 6,
+            leaves: Some(LeafParams {
+                count: 6,
+                start: 0.5,
+                end: 0.9,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let stages = [FlowerParams::default()];
+        let blooms = Blooms::new(&stages, Some(&p), 1.0, 0.0);
+        let hits = |layout: &Layout| {
+            let mut flowers = Space::new(3.0);
+            for (c, r) in layout.sites.iter().flat_map(|s| blooms.balls(s)) {
+                flowers.add(c, r);
+            }
+            let inside = |b: &Blade| {
+                let mesh = organ(b, true);
+                let points = mesh.positions.iter();
+                let points = points.map(|p| b.matrix.transform_point3(*p));
+                points.filter(|p| !flowers.is_free(*p, 0.0, 1.0)).count()
+            };
+            layout.foliage.iter().map(inside).sum::<usize>()
+        };
+        let mut layout = crate::layout(&p, None);
+        let before = hits(&layout);
+        avoid_flowers(&mut layout, &blooms);
+        assert!(before > 0 && 2 * hits(&layout) < before);
     }
 }
