@@ -481,13 +481,13 @@ export const inflorescences = {
 				resolution: 8
 			},
 			// The dark calyx covers most of the corolla.
-			sepals: [ring(5, 0.7, 6)],
+			sepals: [ring(5, 1.25, 4)],
 			sepal: {
-				length: 1.7,
-				width: 0.8,
+				length: 1.5,
+				width: 0.72,
 				base_width: 0.6,
 				tip_sharpness: 0.4,
-				cup: 0.5,
+				cup: 0.2,
 				resolution: 5,
 				color: hex('#5a4a92')
 			},

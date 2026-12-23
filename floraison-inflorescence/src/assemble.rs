@@ -1,6 +1,6 @@
 //! Layout to mesh.
 
-use crate::layout::{Blade, Layout, Stem};
+use crate::layout::{Blade, Clasp, Layout, Stem};
 use crate::spacing::Bloom;
 use crate::tree::{fallen_petals, layout_tree};
 use crate::{layout, InflorescenceParams, TreeParams};
@@ -67,7 +67,13 @@ pub fn assemble(
     let mut flowers: HashMap<(usize, u32, u32, u32), Mesh> = HashMap::new();
     for (i, site) in layout.sites.iter().enumerate() {
         let (age, wilt) = distribute(site.age, distribution, wilting);
-        let variant = i as u32 % variants;
+        // Not in order, or neighbors on a spiral would repeat.
+        let variant = (i as u32).wrapping_mul(0x9E37_79B1) >> 8;
+        let variant = if count as u32 <= variants {
+            i as u32
+        } else {
+            variant % variants
+        };
         let key = if stages.len() > 1 {
             let index = (age * stages.len() as f32) as usize;
             (index.min(stages.len() - 1), 0, 0, variant)
@@ -159,20 +165,84 @@ fn stems(mesh: &mut Mesh, layout: &Layout) {
     }
 }
 
+/// Lay the base of the last blade around its stem, and move the rest of it out
+/// of the stem. `start` and `triangles` are its first vertex and index.
+fn wrap(mesh: &mut Mesh, start: usize, triangles: usize, clasp: &Clasp) {
+    let radius = 1.05 * clasp.radius;
+    let uvs = &mesh.uvs[start..];
+    let cols = uvs.iter().take_while(|uv| uv.y == 0.0).count() - 1;
+    let points = &mut mesh.positions[start..];
+    let base = points[cols / 2];
+    let radial = |p: Vec3| {
+        let d = p - clasp.center;
+        let height = d.dot(clasp.axis);
+        (height, d - clasp.axis * height)
+    };
+    let out = radial(base)
+        .1
+        .normalize_or(clasp.axis.any_orthonormal_vector());
+    let side = clasp.axis.cross(out);
+    let width = points[0].distance(points[cols]);
+    // An upright leaf stays at the stem for some time, a flat one does not.
+    let grows = (points[(points.len() / (cols + 1) / 4) * (cols + 1) + cols / 2] - base)
+        .normalize_or_zero()
+        .dot(clasp.axis)
+        .max(0.0);
+    let reach = (1.8 * width * grows).max(4.0 * clasp.radius);
+
+    for row in points.chunks_mut(cols + 1) {
+        let middle = row[cols / 2];
+        let far = middle.distance(base) / reach;
+        if far > 3.0 {
+            break;
+        }
+        let hold = 1.0 - smoothstep(far);
+        for p in row {
+            let (height, _) = radial(*p);
+            let angle = ((*p - middle).dot(side) / radius).clamp(-2.7, 2.7);
+            let around = out * angle.cos() + side * angle.sin();
+            let on_stem = clasp.center + clasp.axis * height + around * radius;
+            *p = p.lerp(on_stem, hold);
+            let (height, from_axis) = radial(*p);
+            if from_axis.length() < radius {
+                let push = from_axis.normalize_or(out) * radius;
+                *p = clasp.center + clasp.axis * height + push;
+            }
+        }
+    }
+
+    let mut normals = vec![Vec3::ZERO; mesh.positions.len() - start];
+    for t in mesh.indices[triangles..].chunks(3) {
+        let [a, b, c] = [t[0], t[1], t[2]].map(|i| mesh.positions[i as usize]);
+        let normal = (b - a).cross(c - a);
+        for i in t {
+            normals[*i as usize - start] += normal;
+        }
+    }
+    for (n, new) in mesh.normals[start..].iter_mut().zip(normals) {
+        *n = new.normalize_or(*n);
+    }
+}
+
 fn foliage(mesh: &mut Mesh, blades: &[Blade], coarse: bool) {
     let mut shapes: HashMap<(*const PetalParams, u32), Mesh> = HashMap::new();
     for blade in blades {
         let variant = blade.variant % VARIANTS;
         let key = (std::ptr::from_ref(blade.shape), variant);
         let organ = shapes.entry(key).or_insert_with(|| {
-            let mut shape = blade.shape.varied(0.7, variant + 1);
-            shape.curl += 0.12 * noise(variant, 77);
+            let mut shape = blade.shape.varied(1.0, variant + 1);
+            shape.curl += 0.2 * noise(variant, 77);
             if coarse {
                 shape.resolution = shape.resolution.min(4);
             }
             petal::generate(&shape)
         });
+        let start = mesh.vertex_count();
+        let triangles = mesh.indices.len();
         mesh.append_transformed(organ, &blade.matrix);
+        if let Some(clasp) = blade.clasp.as_ref().filter(|_| !coarse) {
+            wrap(mesh, start, triangles, clasp);
+        }
     }
 }
 
@@ -192,6 +262,38 @@ mod tests {
     use super::*;
     use crate::{LeafParams, Pattern};
     use floraison_components::diagram::Jitter;
+
+    #[test]
+    fn leaf_base_lies_around_the_stem() {
+        // A base 6 times wider than the stem, as of a tulip.
+        let params = InflorescenceParams {
+            pattern: Pattern::Solitary,
+            irregularity: 0.0,
+            stem_width: 0.1,
+            leaves: Some(LeafParams {
+                count: 3,
+                start: 0.1,
+                shape: PetalParams {
+                    base_width: 1.2,
+                    width: 1.5,
+                    ..LeafParams::default().shape
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let layout = layout(&params, None);
+        for blade in &layout.foliage {
+            let mut mesh = Mesh::default();
+            foliage(&mut mesh, std::slice::from_ref(blade), false);
+            let out = |p: &Vec3| p.x.hypot(p.z);
+            // The stem is thinner at the top leaf.
+            let stem = 0.99 * blade.clasp.unwrap().radius;
+            assert!(mesh.positions.iter().all(|p| out(p) > stem));
+            let base = mesh.uvs.iter().take_while(|uv| uv.y == 0.0).count();
+            assert!(mesh.positions[..base].iter().all(|p| out(p) < 0.12));
+        }
+    }
 
     #[test]
     fn age_distribution_end_points() {

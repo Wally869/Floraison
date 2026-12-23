@@ -14,8 +14,10 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 const STEPS: usize = 14;
-/// Above this number, flowers are small and the pass is slow.
-const MAX_FLOWERS: usize = 800;
+/// Above this number, the pass is too slow.
+const MAX_FLOWERS: usize = 2500;
+/// Above this number, a flower is one ball.
+const DENSE: usize = 800;
 /// Largest movement of a flower as a fraction of its stalk length.
 const REACH: f32 = 0.5;
 const BALLS: usize = 9;
@@ -111,6 +113,9 @@ impl Bloom {
             .zip(&centers)
             .map(|(site, center)| {
                 let k = site.scale * Self::openness(site);
+                if count > DENSE {
+                    return vec![(Vec3::ZERO, 0.8 * self.radius * k)];
+                }
                 let ball = |(p, r): &(Vec3, f32)| (site.frame.point(*p * k) - *center, r * k);
                 self.balls.iter().map(ball).collect()
             })
@@ -131,34 +136,91 @@ impl Bloom {
                 })
             })
             .collect();
-        // The first stem is the main axis. Flowers must not enter it.
-        let axis: Vec<Vec3> = layout.stems[0].frames.iter().map(|f| f.position).collect();
+        // Stalks as lines. They move with their flowers.
+        let roots: Vec<Option<(Vec3, f32)>> = layout
+            .sites
+            .iter()
+            .map(|s| {
+                let stem = &layout.stems[s.stalk?];
+                Some((stem.frames[0].position, stem.radii[0]))
+            })
+            .collect();
+        let necks: Vec<Vec3> = layout
+            .sites
+            .iter()
+            .zip(&origins)
+            .map(|(s, o)| s.frame.position - *o)
+            .collect();
+        // Points on all stems that carry more than one flower.
+        let largest = extent.iter().copied().fold(1e-3, f32::max);
+        let mut carried = vec![false; layout.stems.len()];
+        for i in layout.sites.iter().filter_map(|s| s.stalk) {
+            carried[i] = true;
+        }
+        let mut axes = Space::new(largest);
+        for (stem, _) in layout.stems.iter().zip(&carried).filter(|(_, c)| !**c) {
+            for (pair, radius) in stem.frames.windows(2).zip(&stem.radii) {
+                let (a, b) = (pair[0].position, pair[1].position);
+                let parts = (a.distance(b) / (0.35 * largest)).ceil().clamp(1.0, 60.0);
+                for k in 0..=parts as usize {
+                    axes.add(a.lerp(b, k as f32 / parts), *radius);
+                }
+            }
+        }
 
-        for _ in 0..STEPS {
-            let mut push = vec![Vec3::ZERO; count];
-            for i in 0..count {
-                for j in i + 1..count {
-                    let apart = centers[i] - centers[j];
-                    let limit = extent[i] + extent[j];
-                    if apart.length_squared() > limit * limit {
-                        continue;
-                    }
-                    let mut depth = 0.0f32;
-                    for (p, r) in &balls[i] {
-                        for (q, s) in &balls[j] {
-                            depth = depth.max(r + s - (apart + *p - *q).length());
+        let steps = if count > DENSE { STEPS / 2 } else { STEPS };
+        let mut neighbors: Vec<(usize, usize)> = Vec::new();
+        for step in 0..steps {
+            if step % 4 == 0 {
+                neighbors.clear();
+                let mut space = Space::new(2.2 * largest);
+                for (i, c) in centers.iter().enumerate() {
+                    space.near(*c, |j| {
+                        if centers[j].distance(*c) < 1.1 * (extent[i] + extent[j]) {
+                            neighbors.push((j, i));
                         }
+                    });
+                    space.add(*c, 0.0);
+                }
+            }
+            let mut push = vec![Vec3::ZERO; count];
+            for &(i, j) in &neighbors {
+                let apart = centers[i] - centers[j];
+                let mut depth = 0.0f32;
+                for (p, r) in &balls[i] {
+                    for (q, s) in &balls[j] {
+                        depth = depth.max(r + s - (apart + *p - *q).length());
                     }
-                    let step = apart.normalize_or(Vec3::Y) * (0.3 * depth * strength);
-                    push[i] += step;
-                    push[j] -= step;
                 }
-                let nearest = closest(&axis, centers[i]);
-                let apart = centers[i] - nearest;
-                let wanted = 0.55 * radii[i] * strength;
-                if apart.length() < wanted {
-                    push[i] += apart.normalize_or_zero() * (0.5 * (wanted - apart.length()));
+                let step = apart.normalize_or(Vec3::Y) * (0.3 * depth * strength);
+                push[i] += step;
+                push[j] -= step;
+                // A flower also makes room for the stalk of its neighbor.
+                for (a, b) in [(i, j), (j, i)] {
+                    let Some((root, radius)) = roots[b] else {
+                        continue;
+                    };
+                    let line = [root, centers[b] + necks[b]];
+                    let apart = centers[a] - closest(&line, centers[a]);
+                    let depth = 0.6 * radii[a] + radius - apart.length();
+                    if depth > 0.0 {
+                        let step = apart.normalize_or(Vec3::Y) * (0.25 * depth * strength);
+                        push[a] += step;
+                        push[b] -= step;
+                    }
                 }
+            }
+            for i in 0..count {
+                let mut nearest = (0.0, Vec3::ZERO);
+                axes.near(centers[i], |k| {
+                    let (p, radius) = axes.balls[k];
+                    let apart = centers[i] - p;
+                    let depth = 0.6 * radii[i] + radius - apart.length();
+                    if depth > nearest.0 {
+                        nearest = (depth, apart);
+                    }
+                });
+                push[i] += nearest.1.normalize_or_zero() * (0.5 * nearest.0 * strength);
             }
             for i in 0..count {
                 let moved = centers[i] + push[i] - origins[i];

@@ -42,6 +42,16 @@ pub struct Blade<'a> {
     pub matrix: Mat4,
     /// Selects one of some random variants of the shape.
     pub variant: u32,
+    /// Stem that the base of the blade lies against.
+    pub clasp: Option<Clasp>,
+}
+
+/// The part of a stem where a blade is attached.
+#[derive(Debug, Clone, Copy)]
+pub struct Clasp {
+    pub center: Vec3,
+    pub axis: Vec3,
+    pub radius: f32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -134,6 +144,26 @@ impl Builder<'_, '_> {
         noise(self.seed, self.draws) * range * self.params.irregularity
     }
 
+    /// Slow random change along the axis and around it, in `[-range, range]`,
+    /// scaled by the irregularity. Neighbors get nearly the same value, so the
+    /// outline of the plant changes. Independent values would cancel out.
+    fn trend(&self, kind: u32, t: f32, azimuth: f32, range: f32) -> f32 {
+        let random = |i: u32| noise(self.seed ^ 0x5bd1_e995, 8 * kind + i);
+        let along = (TAU * (0.8 + 0.5 * random(0)) * t + PI * random(1)).sin();
+        let short = (TAU * (2.3 + 0.6 * random(2)) * t + PI * random(3)).sin();
+        // One side has more light.
+        let around = (azimuth - PI * random(4)).cos();
+        (0.4 * along + 0.25 * short + 0.35 * around) * range * self.params.irregularity
+    }
+
+    /// Some branches never develop. `t` is 0 or 1 at the ends of the axis.
+    fn is_missing(&mut self, count: u32, t: f32) -> bool {
+        let chance = 0.3 * self.params.irregularity;
+        self.draws += 1;
+        let draw = 0.5 + 0.5 * noise(self.seed, self.draws);
+        count >= 10 && (0.04..0.96).contains(&t) && draw < chance
+    }
+
     /// Main axis in world space. Also emits its stem and its leaves.
     fn axis(&mut self, length: f32) -> Polyline {
         let p = self.params;
@@ -191,7 +221,8 @@ impl Builder<'_, '_> {
 
     /// Add slow random bends. No stem in nature is a ruler.
     fn wander(&mut self, mut frames: Vec<Frame>) -> Vec<Frame> {
-        let bends: [f32; 6] = std::array::from_fn(|i| self.vary(0.3 / (1.0 + (i / 2) as f32)));
+        let bends: [f32; 6] =
+            std::array::from_fn(|i| self.vary(0.62 / (1.0 + 0.7 * (i / 2) as f32)));
         let last = (frames.len() - 1) as f32;
         let turn = |t: f32| {
             let wave = |k: usize| {
@@ -226,15 +257,29 @@ impl Builder<'_, '_> {
             let azimuth = leaves.rotation_angle.to_radians() * node as f32
                 + TAU * (i % per_node) as f32 / per_node as f32
                 + self.vary(0.4);
-            let mut frame = axis.at(lerp(leaves.start, leaves.end, t));
-            let tilt = leaves.angle.to_radians() * (1.0 + self.vary(0.45));
+            let step = (leaves.end - leaves.start) / last_node.max(1) as f32;
+            let place = lerp(leaves.start, leaves.end, t) + self.vary(0.5) * step;
+            let place = place.clamp(0.0, 1.0);
+            let mut frame = axis.at(place);
+            let radius = self.params.stem_width * self.root.scale * lerp(1.0, 0.6, place);
+            let clasp = Clasp {
+                center: frame.position,
+                axis: frame.direction(),
+                radius,
+            };
+            let tilt = leaves.angle.to_radians() * (1.0 + self.vary(0.55));
             frame.rotation *= attach(azimuth, tilt);
-            let size = 1.0 + self.vary(0.3);
+            let size = 1.0 + self.vary(0.45);
+            // The leaf starts at the surface of the stem.
+            let out = frame.rotation * (Vec3::Y - Vec3::Z);
+            let out = (out - clasp.axis * out.dot(clasp.axis)).normalize_or_zero();
+            frame.position += out * radius;
             let scale = lerp(1.0, leaves.top_scale, t) * self.root.scale * size;
             self.out.foliage.push(Blade {
                 shape: &leaves.shape,
                 matrix: frame.matrix(scale),
                 variant: i,
+                clasp: Some(clasp),
             });
         }
     }
@@ -345,10 +390,16 @@ impl Builder<'_, '_> {
         if self.out.sites.len() >= MAX_SITES {
             return;
         }
-        let age = (age + self.vary(0.15)).clamp(0.0, 1.0);
+        let age = (age + self.vary(0.25)).clamp(0.0, 1.0);
         let size = size * (1.0 + self.vary(0.2));
+        let mut frame = tip.frame;
+        // A flower does not look exactly along its stalk.
+        let nod = [self.vary(0.45), self.vary(0.45)];
+        frame.rotation =
+            (frame.rotation * Quat::from_rotation_x(nod[0]) * Quat::from_rotation_z(nod[1]))
+                .normalize();
         let site = Site {
-            frame: tip.frame,
+            frame,
             scale: size.max(0.0) * self.root.scale,
             age: if self.nesting == 0 {
                 age
@@ -374,18 +425,28 @@ impl Builder<'_, '_> {
         }
     }
 
-    fn bract(&mut self, base: &Frame, azimuth: f32, tilt: f32, size: f32) {
+    /// `radius` is that of the stem at `base`. 0 = the end of a stem.
+    fn bract(&mut self, base: &Frame, azimuth: f32, tilt: f32, size: f32, radius: f32) {
         if let Some(shape) = &self.params.bract {
+            // Just below the branch that it carries.
+            let rotation = base.rotation * attach(azimuth, tilt + 0.25);
+            let axis = base.direction();
+            let out = rotation * (Vec3::Y - Vec3::Z);
+            let out = (out - axis * out.dot(axis)).normalize_or_zero();
             let frame = Frame {
-                position: base.position,
-                // Just below the branch that it carries.
-                rotation: base.rotation * attach(azimuth, tilt + 0.25),
+                position: base.position + out * radius,
+                rotation,
             };
             self.draws += 1;
             self.out.foliage.push(Blade {
                 shape,
                 matrix: frame.matrix(size * self.root.scale),
                 variant: self.draws,
+                clasp: (radius > 0.0).then(|| Clasp {
+                    center: base.position,
+                    axis: base.direction(),
+                    radius,
+                }),
             });
         }
     }
@@ -398,6 +459,23 @@ impl Builder<'_, '_> {
         let cos_edge = p.angle_bottom.to_radians().cos();
         // Angle between neighbors, so that the variation has the correct size.
         let gap = (2.0 * TAU * (cos_center - cos_edge).abs() / count as f32).sqrt();
+        // Many stalks are thin, or they would not fit.
+        let thickness = 0.45 * (16.0 / count as f32).min(1.0).powf(0.35);
+        let width = 2.0 * 1.7 * thickness * p.stem_width;
+        let area = TAU * (cos_center - cos_edge).abs().max(0.05);
+        let hub = if count > 1 {
+            (0.7 * count as f32 * width * width / area)
+                .sqrt()
+                .min(0.25 * p.branch_length_bottom.max(p.branch_length_top))
+        } else {
+            0.0
+        };
+        if hub > p.stem_width {
+            let radii = Vec3::new(1.0, 0.85, 1.0) * hub * self.root.scale;
+            let place = Mat4::from_rotation_translation(tip.rotation, tip.position);
+            let dome = Mesh::ellipsoid(radii, 8, p.stem_color).made_of(Surface::Stem);
+            self.out.wood.append_transformed(&dome, &place);
+        }
         for i in 0..count {
             // 0 = center, 1 = edge. A uniform cosine covers the sphere evenly.
             let t = if count > 1 {
@@ -409,17 +487,24 @@ impl Builder<'_, '_> {
             let azimuth = p.rotation_angle.to_radians() * i as f32
                 + self.vary(0.6) * gap / tilt.sin().max(0.2);
             let tilt = tilt + self.vary(0.6) * gap;
+            if self.is_missing(count, t) {
+                continue;
+            }
             let size = lerp(p.flower_size_top, p.flower_size_bottom, t);
-            self.bract(&tip, azimuth, tilt, size);
+            self.bract(&tip, azimuth, tilt, size, hub * self.root.scale);
+            let rotation = tip.rotation * attach(azimuth, tilt);
+            // The stalks stand side by side on a small dome.
             let start = Frame {
-                rotation: tip.rotation * attach(azimuth, tilt),
-                ..tip
+                position: tip.position + rotation * Vec3::Y * (hub * self.root.scale),
+                rotation,
             };
             let length = lerp(p.branch_length_top, p.branch_length_bottom, t);
-            let length = length * (1.0 + self.vary(0.25));
-            let end = self.stalk(start, tip.direction(), length, 0.45);
+            let slow = self.trend(0, tilt / PI, azimuth, 0.5);
+            let length = (length * (1.0 + slow + self.vary(0.3)) - hub).max(0.0);
+            let end = self.stalk(start, tip.direction(), length, thickness);
             // Indeterminate: the outer flowers open first.
-            self.terminal(end, t, size);
+            let late = self.trend(1, tilt / PI, azimuth, 0.3);
+            self.terminal(end, t + late, size);
         }
     }
 
@@ -447,14 +532,27 @@ impl Builder<'_, '_> {
         for i in 0..p.branch_count.max(1) {
             let node = i / per_node;
             let t = along(node);
-            let base = axis.at(heights[node as usize] / total);
+            if self.is_missing(p.branch_count, t) {
+                continue;
+            }
+            // The branches of a node are not at exactly the same height.
+            let gap = lerp(p.internode_bottom, p.internode_top, t);
+            let uneven = if per_node > 1 {
+                self.vary(0.9) * gap
+            } else {
+                0.0
+            };
+            let base = axis.at(((heights[node as usize] + uneven) / total).clamp(0.0, 1.0));
             let azimuth = p.rotation_angle.to_radians() * node as f32
                 + TAU * (i % per_node) as f32 / per_node as f32
                 + self.vary(0.5);
             let tilt = lerp(p.angle_bottom, p.angle_top, t).to_radians();
-            let tilt = tilt * (1.0 + self.vary(0.35));
+            let slow = self.trend(2, t, azimuth, 0.5);
+            let tilt = tilt * (1.0 + slow + self.vary(0.45));
             let size = lerp(p.flower_size_bottom, p.flower_size_top, t);
-            self.bract(&base, azimuth, tilt, size);
+            let grown = 1.0 + self.trend(0, t, azimuth, 0.9);
+            let late = self.trend(1, t, azimuth, 0.5);
+            self.bract(&base, azimuth, tilt, size, surface * lerp(1.0, 0.6, t));
 
             let rotation = base.rotation * attach(azimuth, tilt);
             let direction = rotation * Vec3::Y;
@@ -470,12 +568,13 @@ impl Builder<'_, '_> {
                 Pattern::Corymb => self.corymb_stalk(start, base.direction(), top),
                 _ => {
                     let length = lerp(p.branch_length_bottom, p.branch_length_top, t);
-                    let length = length * (1.0 + self.vary(0.35));
+                    let length = length * grown * (1.0 + self.vary(0.45));
                     self.stalk(start, base.direction(), length, 0.5)
                 }
             };
             // Indeterminate: the lower flowers open first.
-            self.terminal(end, 1.0 - t, size);
+            let size = if p.sub.is_some() { size * grown } else { size };
+            self.terminal(end, 1.0 - t + late, size);
         }
     }
 
@@ -483,7 +582,7 @@ impl Builder<'_, '_> {
     fn corymb_stalk(&mut self, start: Frame, along: Vec3, top: Vec3) -> Tip {
         const LIFT: f32 = 0.75;
         let up = self.root.frame.direction();
-        let rise = (top - start.position).dot(up) * (1.0 + self.vary(0.12));
+        let rise = (top - start.position).dot(up) * (1.0 + self.vary(0.25));
         if rise < 1e-4 {
             return self.stalk(start, along, 0.0, 0.5);
         }
@@ -527,16 +626,22 @@ impl Builder<'_, '_> {
             1
         };
         for side in 0..sides {
+            // Some side branches do not develop, more of them far from the root.
+            let weak = 0.35 * p.irregularity * level as f32;
+            self.draws += 1;
+            if sides == 2 && 0.5 + 0.5 * noise(self.seed, self.draws) < weak {
+                continue;
+            }
             // Azimuth -90 degrees continues the turn of the parent branch.
             let azimuth =
                 p.rotation_angle.to_radians() - PI / 2.0 + PI * side as f32 + self.vary(0.5);
-            let tilt = tilt * (1.0 + self.vary(0.35));
-            self.bract(&node, azimuth, tilt, size);
+            let tilt = tilt * (1.0 + self.vary(0.6));
+            self.bract(&node, azimuth, tilt, size, 0.0);
             let start = Frame {
                 rotation: node.rotation * attach(azimuth, tilt),
                 ..node
             };
-            let length = length * (1.0 + self.vary(0.3));
+            let length = length * (1.0 + self.vary(0.7));
             let end = self.stalk(start, node.direction(), length, thickness).frame;
             // Keep the roll of the branch, so that the turn stays in its plane.
             let bend = Quat::from_rotation_arc(start.direction(), end.direction());
@@ -709,6 +814,33 @@ mod tests {
             .sum();
         assert!((length - 7.0).abs() < 1e-2);
         assert!(frames.iter().any(|f| f.position.z.abs() > 0.1), "has depth");
+    }
+
+    #[test]
+    fn irregular_plants_have_gaps_and_an_uneven_outline() {
+        let p = InflorescenceParams {
+            branch_count: 60,
+            irregularity: 0.5,
+            ..params(Pattern::Raceme)
+        };
+        let l = layout(&p, None);
+        assert!((40..60).contains(&l.sites.len()), "{}", l.sites.len());
+        // Neighbors differ less than the plant as a whole.
+        let builder = |t: f32| {
+            Builder {
+                params: &p,
+                root: l.sites[0],
+                nesting: 0,
+                seed: 3,
+                draws: 0,
+                out: &mut Layout::default(),
+            }
+            .trend(0, t, 0.0, 1.0)
+        };
+        let values: Vec<f32> = (0..=40).map(|i| builder(i as f32 / 40.0)).collect();
+        let range = values.iter().fold(f32::MIN, |a, b| a.max(*b))
+            - values.iter().fold(f32::MAX, |a, b| a.min(*b));
+        assert!(values.windows(2).all(|w| (w[1] - w[0]).abs() < 0.4 * range));
     }
 
     #[test]
