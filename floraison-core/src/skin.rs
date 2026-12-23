@@ -5,7 +5,7 @@
 //! leaves the trunk with a collar, as on a real tree. Surface nets then make
 //! one mesh of the result. Only the grid points near the wood are stored.
 
-use crate::{Mesh, Vec2, Vec3};
+use crate::{Mesh, Surface, Vec2, Vec3};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -130,6 +130,7 @@ pub fn skin(
         mesh.positions.push(p);
         mesh.colors.push(color(p));
         mesh.uvs.push(Vec2::new(p.x, p.y));
+        mesh.surfaces.push(Surface::Bark);
     }
 
     // One quad around each grid edge that the surface crosses.

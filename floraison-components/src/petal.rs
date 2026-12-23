@@ -216,7 +216,9 @@ impl PetalParams {
 
 /// Generate a petal that grows from the origin along +Y and faces +Z.
 pub fn generate(params: &PetalParams) -> Mesh {
-    generate_sheet(params, 0).mesh()
+    generate_sheet(params, 0)
+        .mesh()
+        .made_of(floraison_core::Surface::of_blade(params.color))
 }
 
 /// Vertex grid of a petal. `seed` sets the phase of its waves.

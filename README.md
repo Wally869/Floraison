@@ -20,6 +20,7 @@ Floraison is a web-based tool for generating botanically accurate 3D flowers usi
 - **Trees and shrubs**: branches grow by space colonization (Runions et al. 2007) and can carry any flower
 - **Natural variation**: petals lie over each other, stalks sag, and flowers make room for their neighbors
 - **Invent a species / Grow a sibling**: random plants, or other individuals of the same species
+- **Two rendering styles**: stylized, or realistic with light through the petals, soft shadows and depth of field
 - **Purely procedural**: all geometry comes from parameters
 - **High-performance compute**: Rust core compiled to WebAssembly
 - **Interactive preview**: Real-time 3D visualization with Three.js

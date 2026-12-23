@@ -1,8 +1,8 @@
 //! Stamen: a circle swept along an axis, with an ellipsoid anther
 //! (paper section 5.1).
 
-use floraison_core::Mat4;
-use floraison_core::{bent_spine, Bend, Mesh, Quat, Vec3};
+use crate::inner::Capsule;
+use floraison_core::{bent_spine, Bend, Frame, Mat4, Mesh, Quat, Surface, Vec3};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,29 +47,60 @@ pub(crate) fn spine_steps(bend: &Bend) -> usize {
         .clamp(1.0, 12.0) as usize
 }
 
+impl StamenParams {
+    fn spine(&self) -> Vec<Frame> {
+        let bend = Bend {
+            curl: self.curl,
+            tip_curl: self.tip_curl,
+            ..Default::default()
+        };
+        bent_spine(self.filament_length, &bend, spine_steps(&bend))
+    }
+
+    fn has_anther(&self) -> bool {
+        self.anther_length > 0.0 && self.anther_width > 0.0
+    }
+
+    /// From anther space to stamen space.
+    fn anther_pose(&self, spine: &[Frame]) -> Mat4 {
+        spine[spine.len() - 1].matrix(1.0)
+            * Mat4::from_quat(Quat::from_rotation_x(self.anther_angle.to_radians()))
+    }
+
+    /// Rough shape, to find contacts.
+    pub(crate) fn capsules(&self) -> Vec<Capsule> {
+        let spine = self.spine();
+        let mut parts = Capsule::chain(&spine, |t| self.filament_radius * (1.0 - 0.4 * t));
+        if self.has_anther() {
+            let pose = self.anther_pose(&spine);
+            parts.push(Capsule::ellipsoid(
+                pose.w_axis.truncate(),
+                pose.y_axis.truncate(),
+                self.anther_length,
+                self.anther_width,
+            ));
+        }
+        parts
+    }
+}
+
 /// Generate a stamen that grows from the origin along +Y.
 pub fn generate(params: &StamenParams) -> Mesh {
-    let bend = Bend {
-        curl: params.curl,
-        tip_curl: params.tip_curl,
-        ..Default::default()
-    };
     let segments = params.segments.clamp(3, 24) as usize;
-    let spine = bent_spine(params.filament_length, &bend, spine_steps(&bend));
+    let spine = params.spine();
     let mut mesh = Mesh::tube(&spine, segments, params.color, |t| {
         params.filament_radius * (1.0 - 0.4 * t)
     });
-    if params.anther_length > 0.0 && params.anther_width > 0.0 {
+    if params.has_anther() {
         let radii = 0.5
             * Vec3::new(
                 params.anther_width,
                 params.anther_length,
                 params.anther_width,
             );
-        let anther = Mesh::ellipsoid(radii, segments.max(5), params.anther_color);
-        let pose = spine[spine.len() - 1].matrix(1.0)
-            * Mat4::from_quat(Quat::from_rotation_x(params.anther_angle.to_radians()));
-        mesh.append_transformed(&anther, &pose);
+        let anther =
+            Mesh::ellipsoid(radii, segments.max(5), params.anther_color).made_of(Surface::Pollen);
+        mesh.append_transformed(&anther, &params.anther_pose(&spine));
     }
     mesh
 }

@@ -388,8 +388,8 @@ export const singleFlowers = {
 		species: 'Nelumbo nucifera',
 		group: 'Single flowers',
 		flower: build({
-			petals: [spiral(20, [0.55, 0.85], [18, 78], { innerScale: 0.75, scale: 1.05 })],
-			stamens: [spiral(90, [0.42, 0.52], [25, 60])],
+			petals: [spiral(20, [0.6, 0.85], [34, 82], { innerScale: 0.75, scale: 1.05 })],
+			stamens: [spiral(90, [0.32, 0.39], [6, 24])],
 			// The carpels sit in the flat top of a wide receptacle.
 			pistils: [spiral(16, [0, 0.27], [0, 0])],
 			petal: {
