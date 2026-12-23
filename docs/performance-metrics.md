@@ -22,7 +22,7 @@ Best of 7 runs for each preset. WASM in Node 22 on a cloud container, not optimi
 | Jacaranda (most triangles) | 364 180 | 147.9 |
 | Cherry tree | 308 642 | 174.1 |
 
-These times are with the release profile (`opt-level = 'z'`). Petal overlap and different petals for each flower make generation slower than before: up to 12 flower variants are generated for each plant. On trees, about half of the time goes to the skin of the wood, and the rest mostly to the free place for each blossom.
+These times are with the release profile (`opt-level = 'z'`). Petal overlap and different petals for each flower make generation slower than before: up to 12 flower variants are generated for each plant. On trees, the wood takes about a third to two thirds of the time.
 
 The UI tests limit each preset to 400 000 triangles.
 
