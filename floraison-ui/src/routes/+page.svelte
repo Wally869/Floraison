@@ -3,7 +3,7 @@
 	import PresetStepper from '$lib/components/PresetStepper.svelte';
 	import ParameterPanel from '$lib/components/ParameterPanel.svelte';
 	import ViewerControls from '$lib/components/ViewerControls.svelte';
-	import { plant, viewerSettings } from '$lib/state.svelte';
+	import { camera, plant, viewerSettings } from '$lib/state.svelte';
 	import { download } from '$lib/utils/download';
 	import { Viewer } from '$lib/three/viewer';
 	import { Generator } from '$lib/workers/generator';
@@ -18,7 +18,7 @@
 	let framedRevision = -1;
 
 	onMount(() => {
-		const view = new Viewer(canvas);
+		const view = new Viewer(canvas, (azimuth) => (camera.azimuth = azimuth));
 		viewer = view;
 		const worker = new Generator({
 			onMesh(mesh, reframe, milliseconds) {

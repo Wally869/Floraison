@@ -89,6 +89,11 @@ pub struct InflorescenceParams {
     /// Freehand axis in the XY plane, any scale. The depth is reconstructed as
     /// in the paper. Empty = use `axis_bend`.
     pub axis_stroke: Vec<Vec2>,
+    /// 0 = the stem stays in the plane of the stroke, 1 = constant curvature.
+    pub axis_depth: f32,
+    /// Turns the plane of the stroke around the vertical, in degrees. 0 = the
+    /// stroke is as drawn when seen from +Z.
+    pub axis_angle: f32,
 
     /// Random differences between branches, and bends in the stems, 0 to 1.
     pub irregularity: f32,
@@ -134,6 +139,8 @@ impl Default for InflorescenceParams {
             stem_color: Vec3::new(0.38, 0.55, 0.27),
             axis_bend: 0.0,
             axis_stroke: Vec::new(),
+            axis_depth: 0.0,
+            axis_angle: 0.0,
             irregularity: 0.35,
             spacing: 0.7,
             seed: 1,

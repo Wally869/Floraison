@@ -87,7 +87,7 @@ Set the checkbox to put the flower on a plant.
 - **Sag**: long and thin stalks bend down from their own weight. **Stem hardness** decreases it.
 - **Natural variation**: **Irregularity** changes angles, lengths, bends and the outline, and leaves gaps. **Room between flowers** makes flowers push each other apart.
 - **Tropism**: negative = flowers droop, positive = flowers go up
-- **Axis sketch**: draw the stem with one stroke. The generator adds depth.
+- **Axis sketch**: draw the stem with one stroke, as you see it from the camera. It can also hang down. **Depth of the sketch** makes a spiral from an S, as in the paper.
 - **Leaves** and **Bracts**. **Leaf stalk** is the length of the petiole. 0 puts the blade directly on the stem
 - **Compound**: puts an inflorescence on each branch. An umbel of umbels gives Queen Anne's lace. A raceme of racemes gives astilbe.
 

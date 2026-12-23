@@ -119,6 +119,9 @@ export interface SunPlace {
 	height: number;
 }
 
+/** Where the camera is, in degrees around the plant. 0 = in front. Not reactive. */
+export const camera = { azimuth: 0 };
+
 export interface ViewerSettings {
 	style: 'stylized' | 'realistic';
 	/** Blurred garden behind the plant. Realistic style only. */

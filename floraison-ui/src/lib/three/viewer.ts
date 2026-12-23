@@ -61,7 +61,10 @@ export class Viewer {
 	/** Distance at which the complete model is visible. 0 = not framed yet. */
 	private fitDistance = 0;
 
-	constructor(private canvas: HTMLCanvasElement) {
+	constructor(
+		private canvas: HTMLCanvasElement,
+		private onturn: (azimuth: number) => void
+	) {
 		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 		this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 		// Unlike ACES, this curve keeps the hue and saturation of the petals.
@@ -116,6 +119,8 @@ export class Viewer {
 			this.frameRequest = 0;
 			// With damping, this sends "change" until the motion stops.
 			this.controls.update();
+			const degrees = THREE.MathUtils.radToDeg(this.controls.getAzimuthalAngle());
+			this.onturn((degrees + 360) % 360);
 			this.render();
 		});
 	};
