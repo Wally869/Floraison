@@ -182,6 +182,8 @@ export interface InflorescenceParams {
 	stem_color: Color;
 	axis_bend: number;
 	axis_stroke: [number, number][];
+	axis_depth: number;
+	axis_angle: number;
 	irregularity: number;
 	spacing: number;
 	seed: number;
@@ -406,6 +408,8 @@ export const inflorescence = (p: Partial<InflorescenceParams> = {}): Inflorescen
 	stem_color: [0.38, 0.55, 0.27],
 	axis_bend: 0,
 	axis_stroke: [],
+	axis_depth: 0,
+	axis_angle: 0,
 	irregularity: 0.35,
 	spacing: 0.7,
 	seed: 1,

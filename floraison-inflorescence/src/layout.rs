@@ -161,14 +161,16 @@ impl Builder<'_, '_> {
         let p = self.params;
         let length = length.max(0.01);
         let local = if p.axis_stroke.len() >= 3 {
-            let line = Polyline::from_points(&reconstruct(&p.axis_stroke, 32));
+            let line = Polyline::from_points(&reconstruct(&p.axis_stroke, 48, p.axis_depth));
             let scale = length / line.length().max(1e-4);
             let origin = line.frames()[0].position;
+            let turn = Quat::from_rotation_y(p.axis_angle.to_radians());
             line.frames()
                 .iter()
                 .map(|f| Frame {
-                    position: (f.position - origin) * scale,
-                    ..*f
+                    position: turn * (f.position - origin) * scale,
+                    // Turn the plane only, not the places of the branches.
+                    rotation: (turn * f.rotation * turn.inverse()).normalize(),
                 })
                 .collect()
         } else {
@@ -320,11 +322,7 @@ impl Builder<'_, '_> {
             d = turn_to(d, self.root.frame.direction(), lift * t * t);
             turn_to(d, Vec3::Y * pull.signum(), pull.abs() * t * t)
         };
-        let steps = if self.nesting > 0 || slender < 6.0 {
-            4
-        } else {
-            16
-        };
+        let steps = if self.nesting > 0 { 4 } else { 16 };
         let mut position = start.position;
         let mut points = vec![position];
         for i in 0..steps {
@@ -337,6 +335,9 @@ impl Builder<'_, '_> {
     /// Grow a stalk from `start`. `length` is not scaled.
     fn stalk(&mut self, start: Frame, along: Vec3, length: f32, thickness: f32) -> Tip {
         let length = length * self.root.scale;
+        // A stalk without length uses its random numbers too. If not, all the
+        // branches after it would change.
+        let wander = self.stalk_wander();
         if length < 1e-4 {
             return Tip {
                 frame: Frame::facing(start.position, start.direction()),
@@ -344,7 +345,6 @@ impl Builder<'_, '_> {
             };
         }
         let radius = self.stalk_radius(length, thickness);
-        let wander = self.stalk_wander();
         let (points, end) = self.stalk_path(start, along, length, radius, 0.0, wander);
         self.emit_stalk(&points, end, radius)
     }
@@ -466,14 +466,14 @@ impl Builder<'_, '_> {
         let width = 2.0 * 1.7 * thickness * p.stem_width;
         let area = TAU * (cos_center - cos_edge).abs().max(0.05);
         let hub = if count > 1 {
-            (0.7 * count as f32 * width * width / area)
-                .sqrt()
-                .min(0.25 * p.branch_length_bottom.max(p.branch_length_top))
+            (0.7 * count as f32 * width * width / area).sqrt()
         } else {
             0.0
         };
-        if hub > p.stem_width {
-            let radii = Vec3::new(1.0, 0.85, 1.0) * hub * self.root.scale;
+        // It is lower where the branches are short, so that they stay outside.
+        let hub = |t: f32| hub.min(0.3 * lerp(p.branch_length_top, p.branch_length_bottom, t));
+        if hub(0.0).max(hub(1.0)) > p.stem_width {
+            let radii = Vec3::new(hub(1.0), 0.85 * hub(0.0), hub(1.0)) * self.root.scale;
             let place = Mat4::from_rotation_translation(tip.rotation, tip.position);
             let dome = Mesh::ellipsoid(radii, 8, p.stem_color).made_of(Surface::Stem);
             self.out.wood.append_transformed(&dome, &place);
@@ -492,6 +492,7 @@ impl Builder<'_, '_> {
             if self.is_missing(count, t) {
                 continue;
             }
+            let hub = hub(t);
             let size = lerp(p.flower_size_top, p.flower_size_bottom, t);
             self.bract(&tip, azimuth, tilt, size, hub * self.root.scale);
             let rotation = tip.rotation * attach(azimuth, tilt);
@@ -805,6 +806,7 @@ mod tests {
             .collect();
         let p = InflorescenceParams {
             axis_stroke: stroke,
+            axis_depth: 1.0,
             peduncle_length: 7.0,
             ..params(Pattern::Solitary)
         };
@@ -816,6 +818,50 @@ mod tests {
             .sum();
         assert!((length - 7.0).abs() < 1e-2);
         assert!(frames.iter().any(|f| f.position.z.abs() > 0.1), "has depth");
+    }
+
+    #[test]
+    fn a_small_change_of_length_does_not_shuffle_the_branches() {
+        for pattern in [Pattern::Umbel, Pattern::Raceme] {
+            let grown = |length: f32| {
+                let p = InflorescenceParams {
+                    branch_count: 60,
+                    angle_bottom: 120.0,
+                    branch_length_bottom: length,
+                    irregularity: 0.5,
+                    ..params(pattern)
+                };
+                layout(&p, None).sites
+            };
+            let mut before = grown(0.0);
+            for i in 1..60 {
+                let after = grown(0.1 * i as f32);
+                assert_eq!(before.len(), after.len());
+                for (a, b) in before.iter().zip(&after) {
+                    let moved = a.frame.position.distance(b.frame.position);
+                    assert!(moved < 0.35, "{pattern:?} at {i}: {moved}");
+                }
+                before = after;
+            }
+        }
+    }
+
+    #[test]
+    fn stroke_is_drawn_as_seen_from_its_angle() {
+        for angle in [0.0f32, 90.0, 200.0] {
+            let p = InflorescenceParams {
+                axis_stroke: (0..20)
+                    .map(|i| floraison_core::Vec2::new((i * i) as f32 / 20.0, i as f32))
+                    .collect(),
+                axis_angle: angle,
+                ..params(Pattern::Solitary)
+            };
+            let top = layout(&p, None).sites[0].frame.position;
+            let (sin, cos) = angle.to_radians().sin_cos();
+            // The right side and the direction to a camera at this angle.
+            assert!(top.dot(Vec3::new(cos, 0.0, -sin)) > 1.0);
+            assert!(top.dot(Vec3::new(sin, 0.0, cos)).abs() < 1e-3);
+        }
     }
 
     #[test]

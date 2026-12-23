@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { camera } from '$lib/state.svelte';
 	import {
 		ageFields,
 		leafFields,
+		sketchFields,
 		naturalFields,
 		patternFields,
 		patternNames,
@@ -36,7 +38,13 @@
 </Section>
 <Section title="Stem">
 	<Fields target={params} fields={stemFields} />
-	<AxisSketch bind:stroke={params.axis_stroke} />
+	<AxisSketch
+		bind:stroke={params.axis_stroke}
+		ondraw={() => (params.axis_angle = Math.round(camera.azimuth))}
+	/>
+	{#if params.axis_stroke.length}
+		<Fields target={params} fields={sketchFields} />
+	{/if}
 </Section>
 <Section
 	title="Leaves"

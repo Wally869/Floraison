@@ -239,6 +239,13 @@ export const stemFields: Field<InflorescenceParams>[] = [
 	n('stem_hardness', 'Stem hardness', 0, 1, 0.01, { hint: 'Resistance to sag and tropism' })
 ];
 
+export const sketchFields: Field<InflorescenceParams>[] = [
+	n('axis_angle', 'Turn the sketch', 0, 360, 1, deg),
+	n('axis_depth', 'Depth of the sketch', 0, 1, 0.01, {
+		hint: '0 = as drawn. 1 = an S becomes a spiral'
+	})
+];
+
 export const naturalFields: Field<InflorescenceParams>[] = [
 	n('irregularity', 'Irregularity', 0, 1, 0.01, { hint: '0 = perfectly regular' }),
 	n('spacing', 'Room between flowers', 0, 1.5, 0.01, {

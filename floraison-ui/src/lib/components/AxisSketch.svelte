@@ -1,10 +1,15 @@
 <script lang="ts">
 	/**
-	 * Draw the main axis as one 2D stroke (paper section 6.2). The generator
-	 * adds the depth. The size of the drawing has no effect, only its shape.
+	 * Draw the main axis as one 2D stroke (paper section 6.2), as seen from the
+	 * camera. The size of the drawing has no effect, only its shape.
 	 */
 	type Point = [number, number];
-	let { stroke = $bindable() }: { stroke: Point[] } = $props();
+	interface Props {
+		stroke: Point[];
+		/** After each new stroke. */
+		ondraw: () => void;
+	}
+	let { stroke = $bindable(), ondraw }: Props = $props();
 
 	const SIZE = 200;
 	const MAX_POINTS = 40;
@@ -29,13 +34,17 @@
 	function finish() {
 		if (drawing && drawing.length >= 4) {
 			const points = $state.snapshot(drawing) as Point[];
-			// The stem grows from the lower end, whatever the stroke direction.
-			if (points[0][1] > points[points.length - 1][1]) points.reverse();
+			// A stroke that starts at the top was drawn backwards. One that goes
+			// up and then down is a stem that hangs.
+			const highest = Math.max(...points.map((p) => p[1]));
+			const [start, end] = [points[0][1], points[points.length - 1][1]];
+			if (start > end && highest - start < 0.15 * (highest - end)) points.reverse();
 			const n = Math.min(points.length, MAX_POINTS);
 			stroke = Array.from(
 				{ length: n },
 				(_, i) => points[Math.round((i * (points.length - 1)) / (n - 1))]
 			);
+			ondraw();
 		}
 		drawing = null;
 	}
@@ -43,7 +52,7 @@
 
 <div class="my-2">
 	<div class="flex justify-between text-xs text-gray-600">
-		<span>Axis sketch: draw the stem</span>
+		<span>Axis sketch: draw the stem as you see it</span>
 		{#if stroke.length}
 			<button class="text-red-700 hover:underline" onclick={() => (stroke = [])}>Clear</button>
 		{/if}
