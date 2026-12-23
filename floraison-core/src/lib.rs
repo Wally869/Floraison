@@ -12,6 +12,7 @@ pub mod curve;
 pub mod mesh;
 pub mod profile;
 pub mod reconstruct;
+pub mod skin;
 
 pub use curve::{bent_spine, Bend, Frame, Polyline};
 pub use mesh::Mesh;
@@ -42,6 +43,24 @@ pub fn noise(seed: u32, index: u32) -> f32 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^= z >> 31;
     (z >> 40) as f32 / (1u64 << 23) as f32 - 1.0
+}
+
+/// Smooth 3D noise in `[-1, 1]`, one bump per unit.
+pub fn noise3(seed: u32, p: Vec3) -> f32 {
+    let base = p.floor();
+    let f = (p - base).to_array().map(smoothstep);
+    let base = base.to_array().map(|c| c as i32 as u32);
+    let mut sum = 0.0;
+    for i in 0..8u32 {
+        let (mut weight, mut hash) = (1.0, 0u32);
+        for a in 0..3 {
+            let side = i >> a & 1;
+            weight *= if side == 1 { f[a] } else { 1.0 - f[a] };
+            hash = (hash ^ base[a].wrapping_add(side)).wrapping_mul(0x0100_0193 + 2 * a as u32);
+        }
+        sum += weight * noise(seed, hash);
+    }
+    sum
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ This document tracks known issues and limitations that are not immediately block
 
 ## Petals can intersect
 
-Petals of one flower are laid over each other, but not everywhere: the bases and the tight heart of a double flower can still cross. Two flowers of a plant are only kept apart as spheres, so their petal tips can touch. On trees, blossoms, leaves and branches are not compared.
+Petals of one flower are laid over each other, but not everywhere: the bases and the tight heart of a double flower can still cross. Flowers of the same plant bend away from each other, but the part near the stalk does not bend, so flowers that are very near can still cross there. Stalks can cross stalks and petals. On trees, a leaf can cross a branch or another leaf.
 
 ## Petals have no thickness
 

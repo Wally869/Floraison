@@ -88,6 +88,7 @@ Our implementation replaces sketching with **parametric controls**, making the s
 
 ```
 floraison-core/            Geometry with no botany
+  skin.rs                  One surface around trunk and limbs
   mesh.rs                  Buffers, from_grid, tube, revolve, ellipsoid, instancing
   curve.rs                 Frame, attach, bent_spine, Polyline
   bspline.rs               Cubic B-spline surface with precomputed weights
@@ -101,7 +102,7 @@ floraison-components/      One flower
 floraison-inflorescence/   Many flowers
   params.rs                Parameters (paper figure 13)
   layout.rs                Structure only: stems, flower sites, leaves
-  spacing.rs               Flowers push each other apart
+  spacing.rs               Room for each flower, blossom and leaf
   tree.rs                  Trees by space colonization
   assemble.rs              Layout to mesh
 floraison-wasm/            generate(json) and default_params()
@@ -163,7 +164,11 @@ Each flower site has an age from 0 to 1. Racemose patterns open from the bottom 
 
 Each stalk is integrated from its direction. It leaves along the axis, turns to its down angle, then sags. The sag grows with the length to width ratio, as for a loaded beam, but it is an approximation and not a physical simulation.
 
-`spacing.rs` treats each flower as a sphere on an elastic stalk. Relaxation steps separate the spheres, then the stalks bend to follow. It is off above 800 flowers.
+`spacing.rs` prevents flowers that go through each other:
+
+1. Each flower is a group of 9 balls on an elastic stalk. Relaxation steps separate the balls, then the stalks bend to follow. This step is off above 800 flowers.
+2. On trees, each blossom and each leaf looks for a free place. If it finds none, it is left out. Thus the counts in the UI are limits.
+3. A wall stands between two flowers that still touch. Petals bend back at the wall. The part near the stalk does not move.
 
 ### Trees
 
@@ -173,7 +178,8 @@ Each stalk is integrated from its direction. It leaves along the axis, turns to 
 2. Each branch node grows toward the points that are nearest to it. A point goes away when a branch reaches it.
 3. Weeping trees get shoots that hang from the branch ends.
 4. The branches are smoothed. The radius follows the pipe model: `r = twig × nᵖ` for a branch with *n* twigs, with *p* set by the trunk width.
-5. Flowers or inflorescences, and leaves, go on the young wood.
+5. `skin.rs` makes the trunk and the thick limbs. Each limb is a distance field, and a smooth minimum joins them, so a branch leaves the trunk with a collar. Surface nets make one mesh of the result. Thin twigs are tubes with a wide base.
+6. Flowers or inflorescences, and leaves, go on the young wood.
 
 Limits: 2 500 flowers, 3 nested levels, 7 cyme levels.
 

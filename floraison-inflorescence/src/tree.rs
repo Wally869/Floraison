@@ -8,10 +8,12 @@
 //! Each twig can carry a flower or a complete inflorescence.
 
 use crate::layout::{grow, turn_to, Blade, Layout, Site, Stem, MAX_SITES};
+use crate::spacing::{Bloom, Space};
 use crate::InflorescenceParams;
 use floraison_components::PetalParams;
 use floraison_core::curve::attach;
-use floraison_core::{lerp, noise, smoothstep, Frame, Polyline, Quat, Vec3, GOLDEN_ANGLE};
+use floraison_core::skin::{skin, Limb};
+use floraison_core::{lerp, noise, noise3, smoothstep, Frame, Polyline, Quat, Vec3, GOLDEN_ANGLE};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
@@ -153,6 +155,21 @@ struct Node {
 pub(crate) struct Skeleton {
     nodes: Vec<Node>,
     radii: Vec<f32>,
+    /// The child that continues each branch.
+    main: Vec<Option<usize>>,
+}
+
+/// The thickest child of each node.
+fn main_children(nodes: &[Node], radii: &[f32]) -> Vec<Option<usize>> {
+    let mut main: Vec<Option<usize>> = vec![None; nodes.len()];
+    for i in 0..nodes.len() {
+        if let Some(parent) = nodes[i].parent {
+            if main[parent].is_none_or(|b| radii[i] > radii[b]) {
+                main[parent] = Some(i);
+            }
+        }
+    }
+    main
 }
 
 impl TreeParams {
@@ -247,7 +264,13 @@ impl TreeParams {
         self.weep(&mut nodes, step, &mut random);
         smooth(&mut nodes);
         let radii = self.radii(&nodes);
-        Skeleton { nodes, radii }
+        let mut skeleton = Skeleton {
+            main: main_children(&nodes, &radii),
+            nodes,
+            radii,
+        };
+        skeleton.smooth_radii();
+        skeleton
     }
 
     /// Trunks from the ground until the crown is in reach.
@@ -332,6 +355,13 @@ impl TreeParams {
     }
 }
 
+/// Point on the curve through `p[1]` and `p[2]`.
+fn catmull_rom(p: [Vec3; 4], t: f32) -> Vec3 {
+    let (a, b) = (0.5 * (p[2] - p[0]), 0.5 * (p[3] - p[1]));
+    let d = p[1] - p[2];
+    p[1] + t * (a + t * (-3.0 * d - 2.0 * a - b + t * (2.0 * d + a + b)))
+}
+
 /// Smaller branch angles, as in the paper, and softer bends.
 fn smooth(nodes: &mut [Node]) {
     let old: Vec<Vec3> = nodes.iter().map(|n| n.position).collect();
@@ -361,66 +391,165 @@ fn smooth(nodes: &mut [Node]) {
 }
 
 impl Skeleton {
-    /// Tubes that follow the thickest child at each fork.
-    fn stems(&self, tree: &TreeParams, out: &mut Vec<Stem>) {
-        let count = self.nodes.len();
-        let mut main = vec![None; count];
-        for i in 0..count {
-            if let Some(parent) = self.nodes[i].parent {
-                let best: &mut Option<usize> = &mut main[parent];
-                if best.is_none_or(|b| self.radii[i] > self.radii[b]) {
-                    *best = Some(i);
+    /// The pipe model makes a step at each fork. Spread it along the branch.
+    fn smooth_radii(&mut self) {
+        for _ in 0..8 {
+            let old = self.radii.clone();
+            for i in 0..old.len() {
+                let parent = self.nodes[i].parent.filter(|&p| self.main[p] == Some(i));
+                if let (Some(p), Some(c)) = (parent, self.main[i]) {
+                    self.radii[i] = 0.5 * old[i] + 0.25 * (old[p] + old[c]);
                 }
             }
         }
-        for i in 0..count {
+        for i in 0..self.radii.len() {
+            if let Some(p) = self.nodes[i].parent {
+                self.radii[i] = self.radii[i].min(self.radii[p]);
+            }
+        }
+    }
+
+    /// Smooth curves along the branches, each from its parent to its tip.
+    fn branches(&self, tree: &TreeParams) -> Vec<Limb> {
+        const STEPS: usize = 3;
+        let mut out = Vec::new();
+        for i in 0..self.nodes.len() {
             let parent = self.nodes[i].parent;
-            if parent.is_some_and(|p| main[p] == Some(i)) {
+            if parent.is_some_and(|p| self.main[p] == Some(i)) {
                 continue;
             }
-            // Start inside of the parent branch, so that no gap shows.
-            let mut chain: Vec<(Vec3, f32)> = parent
-                .map(|p| (self.nodes[p].position, self.radii[i]))
-                .into_iter()
-                .collect();
-            if let (None, Some(child)) = (parent, main[i]) {
-                // A leaning trunk goes into the ground, so that no side is open.
-                let base = self.nodes[i].position;
-                let into = (base - self.nodes[child].position).normalize_or(Vec3::NEG_Y);
-                chain.push((base + into * tree.trunk_width, self.radii[i]));
+            let mut chain: Vec<(Vec3, f32)> = Vec::new();
+            // The point before the start only sets the direction there: a branch
+            // leaves along the parent, a trunk comes out of the ground.
+            let base = self.nodes[i].position;
+            match (parent, self.main[i]) {
+                (Some(p), _) => {
+                    let before = self.nodes[p].parent.unwrap_or(p);
+                    chain.push((self.nodes[before].position, self.radii[i]));
+                    chain.push((self.nodes[p].position, self.radii[i]));
+                }
+                (None, Some(child)) => {
+                    let into = (base - self.nodes[child].position).normalize_or(Vec3::NEG_Y);
+                    for k in [2.0, 1.0] {
+                        chain.push((base + into * k * tree.trunk_width, self.radii[i]));
+                    }
+                }
+                (None, None) => continue,
             }
             let mut next = Some(i);
             while let Some(n) = next {
                 chain.push((self.nodes[n].position, self.radii[n]));
-                next = main[n];
+                next = self.main[n];
             }
-            if chain.len() < 2 {
+            let last = chain.len() - 1;
+            let mut limb = Limb {
+                points: vec![chain[1].0],
+                radii: vec![chain[1].1],
+                blend: if parent.is_some() {
+                    1.4 * self.radii[i]
+                } else {
+                    0.5 * tree.trunk_width
+                },
+            };
+            for k in 1..last {
+                let after = chain[(k + 2).min(last)].0;
+                for step in 1..=STEPS {
+                    let t = step as f32 / STEPS as f32;
+                    limb.points.push(catmull_rom(
+                        [chain[k - 1].0, chain[k].0, chain[k + 1].0, after],
+                        t,
+                    ));
+                    limb.radii.push(lerp(chain[k].1, chain[k + 1].1, t));
+                }
+            }
+            // Pointed tip.
+            let end = limb.radii.len();
+            for (r, k) in limb.radii[end.saturating_sub(STEPS)..]
+                .iter_mut()
+                .zip([0.85, 0.6, 0.25])
+            {
+                *r *= k;
+            }
+            if parent.is_none() {
+                // Root flare.
+                for (p, r) in limb.points.iter().zip(&mut limb.radii) {
+                    let low = (1.0 - p.y.max(0.0) / (3.5 * tree.trunk_width)).max(0.0);
+                    *r *= 1.0 + 0.6 * low * low;
+                }
+            }
+            out.push(limb);
+        }
+        out
+    }
+
+    /// One skin for the thick wood, and tubes for the twigs.
+    fn wood(&self, tree: &TreeParams, out: &mut Layout) {
+        /// Grid size relative to the thinnest limb in the skin.
+        const GRID: f32 = 0.6;
+        const MAX_QUADS: f32 = 9_000.0;
+        let branches = self.branches(tree);
+        let area = |least: f32| -> f32 {
+            branches
+                .iter()
+                .flat_map(|b| b.points.windows(2).zip(&b.radii))
+                .filter(|(_, r)| **r >= least)
+                .map(|(p, r)| TAU * r * p[0].distance(p[1]))
+                .sum()
+        };
+        // As thin as the triangle budget permits.
+        let mut least = (0.1 * tree.trunk_width).max(1.5 * tree.twig_width);
+        while area(least) > MAX_QUADS * (GRID * least).powi(2) && least < tree.trunk_width {
+            least *= 1.1;
+        }
+
+        let mut limbs = Vec::new();
+        for mut branch in branches {
+            let thick = branch.radii.iter().take_while(|r| **r >= least).count();
+            let from = if thick >= 2 {
+                limbs.push(Limb {
+                    points: branch.points[..thick].to_vec(),
+                    radii: branch.radii[..thick].to_vec(),
+                    blend: branch.blend,
+                });
+                thick - 1
+            } else {
+                // Collar of a twig.
+                let base = branch.radii[0];
+                let mut distance = 0.0;
+                for k in 0..branch.radii.len() {
+                    if k > 0 {
+                        distance += branch.points[k].distance(branch.points[k - 1]);
+                    }
+                    branch.radii[k] *= 1.0 + 0.6 * (-distance / (5.0 * base)).exp();
+                }
+                0
+            };
+            let last = branch.points.len() - 1;
+            if last - from < 2 {
                 continue;
             }
-            // Thin branches need fewer points.
-            if self.radii[i] < 3.0 * tree.twig_width && chain.len() > 4 {
-                let last = chain.len() - 1;
-                let mut index = 0;
-                chain.retain(|_| {
-                    index += 1;
-                    (index - 1) % 2 == 0 || index - 1 == last
-                });
-            }
-            let points: Vec<Vec3> = chain.iter().map(|c| c.0).collect();
-            let root = if parent.is_none() { 0.55 } else { 0.0 };
-            out.push(Stem {
+            let keep = |k: &usize| (k - from).is_multiple_of(3) || *k == last || *k == from + 1;
+            let (points, radii): (Vec<_>, Vec<_>) = (from..=last)
+                .filter(keep)
+                .map(|k| (branch.points[k], branch.radii[k]))
+                .unzip();
+            out.stems.push(Stem {
                 frames: Polyline::from_points(&points).frames().to_vec(),
-                radii: chain
-                    .iter()
-                    .map(|(p, r)| {
-                        // Root flare.
-                        let low = (1.0 - p.y / (3.0 * tree.trunk_width)).max(0.0);
-                        r * (1.0 + root * low * low)
-                    })
-                    .collect(),
+                radii,
                 color: tree.bark_color,
             });
         }
+
+        // Bark: long furrows that follow the trunk.
+        let fine = 2.6 / tree.trunk_width;
+        let seed = tree.seed;
+        let furrow = |p: Vec3| noise3(seed, p * Vec3::new(fine, 0.22 * fine, fine));
+        out.wood = skin(
+            &limbs,
+            GRID * least,
+            |p| 0.05 * tree.trunk_width * furrow(p).max(-0.4),
+            |p| (tree.bark_color * (1.0 - 0.28 * furrow(p))).clamp(Vec3::ZERO, Vec3::ONE),
+        );
     }
 
     /// `count` random places on young wood, as `(position, branch, outward)`.
@@ -453,17 +582,36 @@ impl Skeleton {
 }
 
 /// Structure of a tree. Each blossom is a flower, or `inflorescence`.
+///
+/// The counts in `tree` are limits: a blossom or a leaf that finds no free
+/// place is left out.
 pub(crate) fn layout_tree<'a>(
     tree: &'a TreeParams,
     inflorescence: Option<&'a InflorescenceParams>,
+    bloom: &Bloom,
 ) -> Layout<'a> {
+    /// Places to try for each blossom and each leaf.
+    const TRIES: u32 = 4;
     let mut out = Layout::default();
     let skeleton = tree.skeleton();
-    skeleton.stems(tree, &mut out.stems);
+    skeleton.wood(tree, &mut out);
+
+    let size = inflorescence.map_or(1.0, |i| i.flower_size_bottom.max(i.flower_size_top));
+    let radius = (bloom.radius * tree.blossom_size * size).max(1e-3);
+    let mut wood = Space::new(0.5 * radius + tree.trunk_width);
+    for (node, r) in skeleton.nodes.iter().zip(&skeleton.radii) {
+        wood.add(node.position, *r);
+        if let Some(p) = node.parent {
+            wood.add(node.position.lerp(skeleton.nodes[p].position, 0.5), *r);
+        }
+    }
+    let mut flowers = Space::new(1.5 * radius);
 
     let mut random = tree.random(3);
-    for (position, branch, outward) in skeleton.places(tree, tree.blossoms.min(3000), &mut random) {
-        if out.sites.len() >= MAX_SITES {
+    let wanted = tree.blossoms.min(3000);
+    let mut placed = 0;
+    for (position, branch, outward) in skeleton.places(tree, wanted * TRIES, &mut random) {
+        if placed >= wanted || out.sites.len() >= MAX_SITES {
             break;
         }
         let side = Frame::facing(position, branch).rotation
@@ -479,26 +627,93 @@ pub(crate) fn layout_tree<'a>(
             stalk: None,
         };
         random.index += 1;
+
+        let mut part = Layout::default();
         match inflorescence {
-            Some(params) => grow(params, site, params.seed ^ (random.index << 8), 1, &mut out),
-            None => out.sites.push(site),
+            Some(params) => {
+                let seed = params.seed ^ (random.index << 8);
+                grow(params, site, seed, 1, &mut part);
+                bloom.make_room(&mut part, params.spacing);
+            }
+            None => part = short_stalk(site, side, bloom, tree),
         }
+        let balls: Vec<_> = part.sites.iter().map(|s| bloom.sphere(s)).collect();
+        // Some contact is natural. The petals bend there.
+        let blocked = balls
+            .iter()
+            .filter(|(c, r)| {
+                c.y < 0.8 * r
+                    || !flowers.is_free(*c, 0.72 * r, 0.72)
+                    || !wood.is_free(*c, 0.4 * r, 1.0)
+            })
+            .count();
+        if blocked * 8 > balls.len() {
+            continue;
+        }
+        placed += 1;
+        for (c, r) in balls {
+            flowers.add(c, r);
+        }
+        out.stems.append(&mut part.stems);
+        out.sites.append(&mut part.sites);
+        out.foliage.append(&mut part.foliage);
     }
 
     let mut random = tree.random(4);
-    for (position, branch, outward) in skeleton.places(tree, tree.leaf_count.min(6000), &mut random)
-    {
+    let wanted = tree.leaf_count.min(6000) as usize;
+    let mut leaves = 0;
+    let places = skeleton.places(tree, wanted as u32 * TRIES, &mut random);
+    for (position, branch, outward) in places {
+        if leaves >= wanted {
+            break;
+        }
         let side =
             Frame::facing(position, branch).rotation * attach(TAU * random.unit(), 0.9) * Vec3::Y;
         let direction = (side + 0.6 * outward).normalize_or(Vec3::Y);
-        let frame = Frame::facing(position, direction);
+        let scale = 1.0 + 0.3 * random.signed();
+        let half = 0.3 * tree.leaf.width * scale;
+        let blocked = [0.3, 0.65, 1.0].iter().any(|t| {
+            let p = position + direction * (tree.leaf.length * scale * t);
+            !flowers.is_free(p, half, 0.85)
+        });
+        if blocked {
+            continue;
+        }
+        leaves += 1;
         out.foliage.push(Blade {
             shape: &tree.leaf,
-            matrix: frame.matrix(1.0 + 0.3 * random.signed()),
+            matrix: Frame::facing(position, direction).matrix(scale),
             variant: random.index,
         });
     }
     out
+}
+
+/// One flower on a stalk that is just long enough to clear the twig.
+fn short_stalk<'a>(site: Site, side: Vec3, bloom: &Bloom, tree: &TreeParams) -> Layout<'a> {
+    let (start, end) = (site.frame.position, site.frame.direction());
+    let length = 0.5 * bloom.radius * site.scale;
+    let bend = start + side * (0.5 * length);
+    let tip = bend + end * (0.6 * length);
+    let points: Vec<Vec3> = (0..=4)
+        .map(|i| {
+            let t = i as f32 / 4.0;
+            start.lerp(bend, t).lerp(bend.lerp(tip, t), t)
+        })
+        .collect();
+    Layout {
+        stems: vec![Stem {
+            radii: vec![0.9 * tree.twig_width; points.len()],
+            frames: Polyline::from_points(&points).frames().to_vec(),
+            color: tree.bark_color.lerp(tree.leaf.color, 0.5),
+        }],
+        sites: vec![Site {
+            frame: Frame::facing(tip, end),
+            stalk: Some(0),
+            ..site
+        }],
+        ..Layout::default()
+    }
 }
 
 /// Petals that lie on the ground below the crown.
@@ -562,6 +777,32 @@ mod tests {
         for (i, node) in s.nodes.iter().enumerate() {
             if let Some(parent) = node.parent {
                 assert!(parent < i && s.radii[parent] >= s.radii[i]);
+            }
+        }
+    }
+
+    #[test]
+    fn radius_changes_without_steps() {
+        let tree = TreeParams::default();
+        for branch in tree.skeleton().branches(&tree).iter().take(1) {
+            // The last three points are the pointed tip.
+            let body = &branch.radii[..branch.radii.len() - 3];
+            for r in body.windows(2) {
+                assert!(r[1] > 0.8 * r[0], "{r:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn blossoms_keep_apart() {
+        let tree = TreeParams::default();
+        let bloom = Bloom::measure(&Default::default());
+        let out = layout_tree(&tree, None, &bloom);
+        assert!(out.sites.len() > 50);
+        let balls: Vec<_> = out.sites.iter().map(|s| bloom.sphere(s)).collect();
+        for (i, a) in balls.iter().enumerate() {
+            for b in &balls[i + 1..] {
+                assert!(a.0.distance(b.0) > 0.7 * (a.1 + b.1));
             }
         }
     }
