@@ -120,7 +120,10 @@ floraison-ui/src/lib/
   components/              Panel, diagram editor, axis sketch
   three/viewer.ts          Scene, light, camera, PNG and GLB output
   three/realistic.ts       Realistic style: garden light and refinement
-  three/plantMaterial.ts   Its material
+  three/plantMaterial.ts   Its BSDF for thin plant tissue
+  three/tissue.ts          Detail maps of petals and leaves
+  three/ground.ts          Moss and soil
+  three/organs.ts          Finer mesh for close views
   workers/                 WASM in a worker, latest request wins
   utils/random.ts          Random plants and variation
 ```
@@ -179,7 +182,13 @@ Each stalk is integrated from its direction. It leaves along the axis, turns to 
 
 ### Realistic style
 
-The mesh has a surface kind for each vertex (`Surface` in `mesh.rs`): petal, leaf, stem, bark, pollen or smooth. `plantMaterial.ts` extends the physically based material of Three.js. It gives each kind its roughness, sheen and relief, and lets light go through petals and leaves. It keeps no textures.
+The mesh has a surface kind for each vertex (`Surface` in `mesh.rs`): petal, leaf, stem, bark, pollen or smooth.
+
+- **BSDF** (`plantMaterial.ts`): the surface reflects with GGX and Fresnel. In the sheet, the Kubelka-Munk equations give the light that comes back and the light that goes through, from the thickness and the pigment at each point. Reflected light leaves with a rough diffuse lobe (Oren-Nayar). Transmitted light is part diffuse, part a wide lobe around its direction. The back has less pigment than the front.
+- **Detail maps** (`tissue.ts`): slope, thickness and veins of 4 petals and 3 leaves, calculated once on the GPU. Each organ uses one of them with its own pigment, spots and margin.
+- **Finer mesh** (`organs.ts`): a smooth surface through the vertex grids, up to 4 times finer in each direction. Plants with many triangles do not change. The stylized view and the GLB file use the original mesh.
+- **Shadows** on petals keep some light, as if it had gone through a petal of the same color.
+- The values for each surface kind are estimates, not measurements.
 
 While the camera moves, there is one pass for each picture. When it stops, `realistic.ts` averages 96 passes. In each one, the sun is at another point of its disc, one other direction of the sky casts shadows, and the camera is at another point of the lens. It is not path tracing: light that bounces between petals is not calculated.
 
