@@ -2,6 +2,7 @@
 	/** Controls for a list of parameter fields. Edits `target` in place. */
 	import type { Field } from '$lib/fields';
 	import type { Color } from '$lib/params';
+	import ColorPicker from './ColorPicker.svelte';
 	import Slider from './Slider.svelte';
 	import { hexToRgb, rgbToHex } from '$lib/utils/colors';
 
@@ -37,12 +38,9 @@
 				{field.label}
 			</label>
 			{#if value !== null}
-				<input
-					type="color"
-					class="h-6 w-10 cursor-pointer"
-					aria-label={field.label}
-					value={rgbToHex(value as Color)}
-					oninput={(e) => (values[field.key] = hexToRgb(e.currentTarget.value))}
+				<ColorPicker
+					label={field.label}
+					bind:value={() => rgbToHex(value as Color), (hex) => (values[field.key] = hexToRgb(hex))}
 				/>
 			{/if}
 		</div>

@@ -1,6 +1,7 @@
 //! Receptacle: the surface of revolution that carries all organs.
 
-use floraison_core::{Mesh, Profile, Vec2, Vec3};
+use floraison_core::mesh::unit_ring;
+use floraison_core::{lerp, noise, smoothstep, Mesh, Profile, Surface, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 
@@ -21,6 +22,9 @@ pub struct ReceptacleParams {
     pub dome: f32,
     pub segments: u32,
     pub color: Vec3,
+    /// Color of the stalk below. The generator sets it from the inflorescence.
+    #[serde(skip)]
+    pub stalk_color: Option<Vec3>,
 }
 
 impl Default for ReceptacleParams {
@@ -34,6 +38,7 @@ impl Default for ReceptacleParams {
             dome: 0.08,
             segments: 16,
             color: Vec3::new(0.45, 0.62, 0.3),
+            stalk_color: None,
         }
     }
 }
@@ -83,7 +88,29 @@ pub fn generate(params: &ReceptacleParams) -> Mesh {
             (i - 1) % step == 0 || i - 1 == last
         });
     }
-    Mesh::revolve(&points, segments, params.color)
+    let rows = points.len() - 1;
+    let ring = unit_ring(segments);
+    let top = params.height + params.dome;
+    let from = params.stalk_color.unwrap_or(params.color);
+    let mesh = Mesh::from_grid(segments, rows, true, |col, row| {
+        let (p, d) = (points[row], ring[col]);
+        let up = (p.y / top.max(1e-3)).clamp(0.0, 1.0);
+        // Low ribs run up from the stalk. The base fits the stalk.
+        let rib = (5.0 * d.y.atan2(d.x)).cos() * 0.05 * (4.0 * up * (1.0 - up));
+        let r = p.x * (1.0 + rib);
+        let spot = 0.08 * noise((col % segments) as u32, row as u32);
+        let light = lerp(0.88, 1.08, up) + spot + 1.5 * rib;
+        let color = from.lerp(params.color, smoothstep(up / 0.55)) * light;
+        (
+            Vec3::new(r * d.x, p.y, r * d.y),
+            color.clamp(Vec3::ZERO, Vec3::ONE),
+        )
+    });
+    // A green one is the end of the stalk.
+    mesh.made_of(match Surface::of_blade(params.color) {
+        Surface::Leaf => Surface::Stem,
+        _ => Surface::Smooth,
+    })
 }
 
 #[cfg(test)]

@@ -103,6 +103,7 @@ floraison-components/      One flower
 floraison-inflorescence/   Many flowers
   params.rs                Parameters (paper figure 13)
   layout.rs                Structure only: stems, flower sites, leaves
+  foliage.rs               Leaves, bracts and leaf stalks
   spacing.rs               Room for each flower, blossom and leaf
   tree.rs                  Trees by space colonization
   assemble.rs              Layout to mesh
@@ -180,7 +181,7 @@ Each stalk is integrated from its direction. It leaves along the axis, turns to 
 
 Independent random values for each branch cancel out, and the outline stays regular. Thus `trend` in `layout.rs` gives slow changes along and around the axis: neighbors are similar, but one side or one part of the plant is larger, older or more open. Some branches do not develop. The stalks of an umbel start side by side on a small dome.
 
-The base of a leaf lies around its stem (`wrap` in `assemble.rs`), also when it is wider than the stem.
+A leaf has a stalk (petiole) that leaves the stem in an arch and continues below the blade as its main vein. With a length of 0, as for a tulip, the base of the blade lies around the stem (`wrap`) and is not wider than the stem. See `foliage.rs`.
 
 ### Stamens and pistils
 

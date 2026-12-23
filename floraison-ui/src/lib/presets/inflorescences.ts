@@ -217,6 +217,7 @@ export const inflorescences = {
 			tropism: 0.18,
 			stem_width: 0.11,
 			leaves: leaves({
+				petiole: 0.18,
 				count: 3,
 				start: 0.04,
 				end: 0.36,
@@ -452,6 +453,7 @@ export const inflorescences = {
 			age_distribution: 0.62,
 			stem_width: 0.13,
 			leaves: leaves({
+				petiole: 0,
 				count: 12,
 				per_node: 6,
 				start: 0.14,
@@ -512,6 +514,7 @@ export const inflorescences = {
 			stem_width: 0.09,
 			stem_color: hex('#7f9a72'),
 			leaves: leaves({
+				petiole: 0,
 				count: 8,
 				per_node: 2,
 				start: 0.02,
@@ -610,6 +613,7 @@ export const inflorescences = {
 			axis_bend: 0.3,
 			stem_width: 0.07,
 			leaves: leaves({
+				petiole: 0.3,
 				count: 2,
 				start: 0,
 				end: 0.02,
@@ -666,6 +670,7 @@ export const inflorescences = {
 			stem_width: 0.12,
 			stem_color: hex('#8a5a4a'),
 			leaves: leaves({
+				petiole: 0.7,
 				count: 6,
 				start: 0.02,
 				end: 0.3,
@@ -845,6 +850,7 @@ export const inflorescences = {
 			age_distribution: 0.62,
 			stem_width: 0.14,
 			leaves: leaves({
+				petiole: 0.7,
 				count: 5,
 				start: 0.02,
 				end: 0.26,
@@ -906,6 +912,7 @@ export const inflorescences = {
 			age_distribution: 0.68,
 			stem_width: 0.14,
 			leaves: leaves({
+				petiole: 0.9,
 				count: 24,
 				per_node: 8,
 				start: 0.05,
@@ -952,6 +959,7 @@ export const inflorescences = {
 			age_distribution: 0.85,
 			stem_width: 0.11,
 			leaves: leaves({
+				petiole: 0,
 				count: 5,
 				start: 0,
 				end: 0.02,
@@ -1022,6 +1030,7 @@ export const inflorescences = {
 				stem_width: 0.07
 			}),
 			leaves: leaves({
+				petiole: 0,
 				count: 4,
 				start: 0.1,
 				end: 0.85,
@@ -1088,6 +1097,7 @@ export const inflorescences = {
 			stem_width: 0.09,
 			stem_color: hex('#a0604e'),
 			leaves: leaves({
+				petiole: 0.55,
 				count: 4,
 				start: 0.08,
 				end: 0.32,
@@ -1134,6 +1144,7 @@ export const inflorescences = {
 			stem_width: 0.13,
 			stem_color: hex('#7d6a48'),
 			leaves: leaves({
+				petiole: 0.3,
 				count: 4,
 				per_node: 2,
 				start: 0.02,
@@ -1205,6 +1216,7 @@ export const inflorescences = {
 			age_distribution: 0.74,
 			stem_width: 0.16,
 			leaves: leaves({
+				petiole: 0,
 				count: 7,
 				start: 0,
 				end: 0.01,
@@ -1281,6 +1293,7 @@ export const inflorescences = {
 				stem_color: hex('#7f9670')
 			}),
 			leaves: leaves({
+				petiole: 0.12,
 				count: 7,
 				start: 0.03,
 				end: 0.6,
@@ -1331,6 +1344,7 @@ export const inflorescences = {
 			age_distribution: 0.8,
 			stem_width: 0.13,
 			leaves: leaves({
+				petiole: 0,
 				count: 26,
 				start: 0,
 				end: 0.36,

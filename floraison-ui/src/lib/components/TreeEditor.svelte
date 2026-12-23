@@ -26,5 +26,6 @@
 </Section>
 <Section title="Tree leaves">
 	<Slider label="Count" min={0} max={3000} step={10} bind:value={params.leaf_count} />
+	<Slider label="Leaf stalk" min={0} max={1} step={0.01} bind:value={params.petiole} />
 	<Fields target={params.leaf} fields={petalFields} />
 </Section>

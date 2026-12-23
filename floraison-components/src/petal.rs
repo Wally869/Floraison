@@ -178,15 +178,20 @@ impl PetalParams {
         color
     }
 
-    /// Control net of the B-spline surface.
-    fn control_net(&self) -> Vec<Vec3> {
+    /// The central vein, from the base to the tip.
+    pub fn spine(&self) -> Polyline {
         let bend = Bend {
             curl: self.curl,
             tip_curl: self.tip_curl,
             lateral: self.lateral_curve,
             twist: self.twist.to_radians(),
         };
-        let spine = Polyline::from_frames(bent_spine(self.length, &bend, 3 * ROWS));
+        Polyline::from_frames(bent_spine(self.length, &bend, 3 * ROWS))
+    }
+
+    /// Control net of the B-spline surface.
+    fn control_net(&self) -> Vec<Vec3> {
+        let spine = self.spine();
         // Total arc angle of the cross-section.
         let arc = self.cup.clamp(-1.0, 1.0) * TAU * 0.95;
         let fold = self.crease.clamp(0.0, 1.0) * 0.6;

@@ -70,6 +70,14 @@ impl Mesh {
         self
     }
 
+    /// Change the color of each vertex. `f` gets the UV and the color.
+    pub fn shaded(mut self, f: impl Fn(Vec2, Vec3) -> Vec3) -> Self {
+        for (color, uv) in self.colors.iter_mut().zip(&self.uvs) {
+            *color = f(*uv, *color).clamp(Vec3::ZERO, Vec3::ONE);
+        }
+        self
+    }
+
     /// Append `other` unchanged.
     pub fn append(&mut self, other: &Mesh) {
         let offset = self.positions.len() as u32;
@@ -231,6 +239,12 @@ impl Mesh {
 
     /// Axis-aligned ellipsoid centered on the origin.
     pub fn ellipsoid(radii: Vec3, segments: usize, color: Vec3) -> Self {
+        Self::pod(radii, segments, color, |_, _| 1.0)
+    }
+
+    /// Ellipsoid with furrows or ribs. `girth(angle, t)` scales its radius at
+    /// an angle around +Y, where `t` is 0 at the bottom and 1 at the top.
+    pub fn pod(radii: Vec3, segments: usize, color: Vec3, girth: impl Fn(f32, f32) -> f32) -> Self {
         let segments = segments.max(4);
         let rows = (segments / 2).max(3);
         let ring = unit_ring(segments);
@@ -242,7 +256,8 @@ impl Mesh {
                 r => (r as f32 / rows as f32 * std::f32::consts::PI).sin_cos(),
             };
             let d = ring[col];
-            (Vec3::new(sin * d.x, -cos, sin * d.y) * radii, color)
+            let wide = sin * girth(d.y.atan2(d.x), row as f32 / rows as f32);
+            (Vec3::new(wide * d.x, -cos, wide * d.y) * radii, color)
         })
     }
 }

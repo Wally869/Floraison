@@ -2,8 +2,9 @@
 //! (paper section 5.1).
 
 use crate::inner::Capsule;
-use floraison_core::{bent_spine, Bend, Frame, Mat4, Mesh, Quat, Surface, Vec3};
+use floraison_core::{bent_spine, lerp, smoothstep, Bend, Frame, Mat4, Mesh, Quat, Surface, Vec3};
 use serde::{Deserialize, Serialize};
+use std::f32::consts::TAU;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -90,6 +91,11 @@ pub fn generate(params: &StamenParams) -> Mesh {
     let spine = params.spine();
     let mut mesh = Mesh::tube(&spine, segments, params.color, |t| {
         params.filament_radius * (1.0 - 0.4 * t)
+    })
+    // The filament is pale at the base and takes the color of the anther.
+    .shaded(|uv, color| {
+        let pale = color.lerp(Vec3::ONE, 0.25 * (1.0 - smoothstep(uv.y / 0.5)));
+        pale.lerp(params.anther_color, 0.35 * smoothstep((uv.y - 0.6) / 0.4))
     });
     if params.has_anther() {
         let radii = 0.5
@@ -98,8 +104,16 @@ pub fn generate(params: &StamenParams) -> Mesh {
                 params.anther_length,
                 params.anther_width,
             );
-        let anther =
-            Mesh::ellipsoid(radii, segments.max(5), params.anther_color).made_of(Surface::Pollen);
+        // Two pollen sacs with a furrow between them.
+        let (segments, furrow) = if segments < 6 { (5, 0.0) } else { (8, 0.38) };
+        let anther = Mesh::pod(radii, segments, params.anther_color, |angle, _| {
+            1.0 - furrow * angle.sin().abs().powi(3)
+        })
+        .shaded(|uv, color| {
+            let in_furrow = (uv.x * TAU).sin().abs().powi(3);
+            color * lerp(1.12, 0.62, in_furrow) * lerp(0.85, 1.08, uv.y)
+        })
+        .made_of(Surface::Pollen);
         mesh.append_transformed(&anther, &params.anther_pose(&spine));
     }
     mesh

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { viewerSettings as settings } from '$lib/state.svelte';
+	import ColorPicker from './ColorPicker.svelte';
+	import SunPad from './SunPad.svelte';
 	import Slider from './Slider.svelte';
 
 	interface Props {
@@ -56,7 +58,7 @@
 	</div>
 	{#if open}
 		<div
-			class="w-64 rounded-lg border border-black/10 bg-white/95 p-4 text-xs text-gray-600 shadow"
+			class="max-h-[calc(100dvh-10rem)] w-64 overflow-y-auto rounded-lg border border-black/10 bg-white/95 p-4 text-xs text-gray-600 shadow"
 		>
 			{#each toggles as [key, label] (key)}
 				<label class="my-1.5 flex items-center gap-2">
@@ -72,11 +74,12 @@
 				<Slider label="Depth blur" min={0} max={1} step={0.05} bind:value={settings.depthBlur} />
 			{/if}
 			{#each colors as [key, label] (key)}
-				<label class="my-1.5 flex items-center justify-between">
+				<div class="my-1.5 flex items-center justify-between">
 					{label}
-					<input type="color" class="h-6 w-10 cursor-pointer" bind:value={settings[key]} />
-				</label>
+					<ColorPicker {label} bind:value={settings[key]} />
+				</div>
 			{/each}
+			<SunPad sun={settings.sun[settings.style]} />
 			<Slider label="Exposure" min={0.3} max={2} step={0.05} bind:value={settings.exposure} />
 			<Slider
 				label="Ambient light"
@@ -86,7 +89,7 @@
 				bind:value={settings.ambientIntensity}
 			/>
 			<Slider
-				label="Sun light"
+				label="Sun strength"
 				min={0}
 				max={6}
 				step={0.05}

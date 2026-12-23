@@ -99,6 +99,7 @@ export const singleFlowers = {
 			axis_bend: 0.06,
 			stem_width: 0.14,
 			leaves: leaves({
+				petiole: 0,
 				count: 3,
 				start: 0,
 				end: 0.22,
@@ -629,6 +630,7 @@ export const singleFlowers = {
 			axis_bend: 0.3,
 			stem_width: 0.3,
 			leaves: leaves({
+				petiole: 0.45,
 				count: 7,
 				start: 0.1,
 				end: 0.72,
@@ -810,6 +812,7 @@ export const singleFlowers = {
 			axis_bend: 0.42,
 			stem_width: 0.13,
 			leaves: leaves({
+				petiole: 0,
 				count: 5,
 				start: 0,
 				end: 0.03,
@@ -916,6 +919,7 @@ export const singleFlowers = {
 			axis_bend: 0.95,
 			stem_width: 0.09,
 			leaves: leaves({
+				petiole: 0,
 				count: 2,
 				start: 0,
 				end: 0.02,

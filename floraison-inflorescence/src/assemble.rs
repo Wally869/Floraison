@@ -1,11 +1,12 @@
 //! Layout to mesh.
 
-use crate::layout::{Blade, Clasp, Layout, Stem};
+use crate::foliage::foliage;
+use crate::layout::{Blade, Layout, Stem};
 use crate::spacing::Bloom;
 use crate::tree::{fallen_petals, layout_tree};
 use crate::{layout, InflorescenceParams, TreeParams};
-use floraison_components::{flower, petal, FlowerParams, PetalParams};
-use floraison_core::{lerp, noise, smoothstep, Frame, Mesh, Polyline, Vec3};
+use floraison_components::{flower, FlowerParams};
+use floraison_core::{lerp, smoothstep, Frame, Mesh, Polyline, Vec3};
 use std::collections::HashMap;
 
 /// Steps between a closed bud and an open flower, and up to full wilting.
@@ -60,6 +61,7 @@ pub fn assemble(
         _ => VARIANTS,
     };
 
+    let stalk_color = layout.stems.last().map(|s| s.color);
     let mut mesh = layout.wood.clone();
     stems(&mut mesh, &layout);
     let mut ranges = Vec::with_capacity(layout.sites.len());
@@ -89,6 +91,7 @@ pub fn assemble(
                 let (open, wilt) = (key.1 as f32 / OPEN_STEPS, key.2 as f32 / WILT_STEPS);
                 model = model.at_stage(open, wilt);
             }
+            model.receptacle.stalk_color = stalk_color;
             flower::generate(&model)
         });
         let start = mesh.vertex_count();
@@ -104,7 +107,8 @@ pub fn assemble(
     if ground < 0.0 {
         root(&mut mesh, &layout.stems[0], ground);
     }
-    foliage(&mut mesh, &layout.foliage, layout.foliage.len() > 400);
+    let coarse = tree.is_some() || layout.foliage.len() > 400;
+    foliage(&mut mesh, &layout.foliage, coarse);
     if let Some(tree) = tree {
         // The petal that a flower drops can be specific to its whorl.
         let whorl = open.diagram.petal_whorls.last();
@@ -165,87 +169,6 @@ fn stems(mesh: &mut Mesh, layout: &Layout) {
     }
 }
 
-/// Lay the base of the last blade around its stem, and move the rest of it out
-/// of the stem. `start` and `triangles` are its first vertex and index.
-fn wrap(mesh: &mut Mesh, start: usize, triangles: usize, clasp: &Clasp) {
-    let radius = 1.05 * clasp.radius;
-    let uvs = &mesh.uvs[start..];
-    let cols = uvs.iter().take_while(|uv| uv.y == 0.0).count() - 1;
-    let points = &mut mesh.positions[start..];
-    let base = points[cols / 2];
-    let radial = |p: Vec3| {
-        let d = p - clasp.center;
-        let height = d.dot(clasp.axis);
-        (height, d - clasp.axis * height)
-    };
-    let out = radial(base)
-        .1
-        .normalize_or(clasp.axis.any_orthonormal_vector());
-    let side = clasp.axis.cross(out);
-    let width = points[0].distance(points[cols]);
-    // An upright leaf stays at the stem for some time, a flat one does not.
-    let grows = (points[(points.len() / (cols + 1) / 4) * (cols + 1) + cols / 2] - base)
-        .normalize_or_zero()
-        .dot(clasp.axis)
-        .max(0.0);
-    let reach = (1.8 * width * grows).max(4.0 * clasp.radius);
-
-    for row in points.chunks_mut(cols + 1) {
-        let middle = row[cols / 2];
-        let far = middle.distance(base) / reach;
-        if far > 3.0 {
-            break;
-        }
-        let hold = 1.0 - smoothstep(far);
-        for p in row {
-            let (height, _) = radial(*p);
-            let angle = ((*p - middle).dot(side) / radius).clamp(-2.7, 2.7);
-            let around = out * angle.cos() + side * angle.sin();
-            let on_stem = clasp.center + clasp.axis * height + around * radius;
-            *p = p.lerp(on_stem, hold);
-            let (height, from_axis) = radial(*p);
-            if from_axis.length() < radius {
-                let push = from_axis.normalize_or(out) * radius;
-                *p = clasp.center + clasp.axis * height + push;
-            }
-        }
-    }
-
-    let mut normals = vec![Vec3::ZERO; mesh.positions.len() - start];
-    for t in mesh.indices[triangles..].chunks(3) {
-        let [a, b, c] = [t[0], t[1], t[2]].map(|i| mesh.positions[i as usize]);
-        let normal = (b - a).cross(c - a);
-        for i in t {
-            normals[*i as usize - start] += normal;
-        }
-    }
-    for (n, new) in mesh.normals[start..].iter_mut().zip(normals) {
-        *n = new.normalize_or(*n);
-    }
-}
-
-fn foliage(mesh: &mut Mesh, blades: &[Blade], coarse: bool) {
-    let mut shapes: HashMap<(*const PetalParams, u32), Mesh> = HashMap::new();
-    for blade in blades {
-        let variant = blade.variant % VARIANTS;
-        let key = (std::ptr::from_ref(blade.shape), variant);
-        let organ = shapes.entry(key).or_insert_with(|| {
-            let mut shape = blade.shape.varied(1.0, variant + 1);
-            shape.curl += 0.2 * noise(variant, 77);
-            if coarse {
-                shape.resolution = shape.resolution.min(4);
-            }
-            petal::generate(&shape)
-        });
-        let start = mesh.vertex_count();
-        let triangles = mesh.indices.len();
-        mesh.append_transformed(organ, &blade.matrix);
-        if let Some(clasp) = blade.clasp.as_ref().filter(|_| !coarse) {
-            wrap(mesh, start, triangles, clasp);
-        }
-    }
-}
-
 /// Shift the natural age by the user control. Returns `(age, wilt)`.
 fn distribute(age: f32, distribution: f32, wilting: f32) -> (f32, f32) {
     let d = distribution.clamp(0.0, 1.0) * 2.0;
@@ -260,8 +183,39 @@ fn distribute(age: f32, distribution: f32, wilting: f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::foliage::Base;
     use crate::{LeafParams, Pattern};
     use floraison_components::diagram::Jitter;
+    use floraison_components::PetalParams;
+    use floraison_core::Surface;
+
+    #[test]
+    fn leaf_stalk_joins_the_stem_and_the_blade() {
+        let params = InflorescenceParams {
+            pattern: Pattern::Solitary,
+            irregularity: 0.0,
+            leaves: Some(LeafParams {
+                count: 1,
+                petiole: 0.5,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let layout = layout(&params, None);
+        let mut mesh = Mesh::default();
+        foliage(&mut mesh, &layout.foliage, false);
+        let is = |kind| move |(p, s): (&Vec3, &Surface)| (*s == kind).then_some(*p);
+        let parts = || mesh.positions.iter().zip(&mesh.surfaces);
+        let stalk: Vec<Vec3> = parts().filter_map(is(Surface::Stem)).collect();
+        let blade: Vec<Vec3> = parts().filter_map(is(Surface::Leaf)).collect();
+        let out = |p: &Vec3| p.x.hypot(p.z);
+        // The stalk starts in the stem. The blade stays away from the stem.
+        assert!(stalk.iter().any(|p| out(p) < params.stem_width));
+        assert!(blade.iter().all(|p| out(p) > 3.0 * params.stem_width));
+        let gap = |p: &Vec3| stalk.iter().map(|q| q.distance(*p)).fold(9.0, f32::min);
+        let base = blade.iter().map(gap).fold(9.0, f32::min);
+        assert!(base < 0.05, "gap of {base}");
+    }
 
     #[test]
     fn leaf_base_lies_around_the_stem() {
@@ -273,6 +227,7 @@ mod tests {
             leaves: Some(LeafParams {
                 count: 3,
                 start: 0.1,
+                petiole: 0.0,
                 shape: PetalParams {
                     base_width: 1.2,
                     width: 1.5,
@@ -288,7 +243,10 @@ mod tests {
             foliage(&mut mesh, std::slice::from_ref(blade), false);
             let out = |p: &Vec3| p.x.hypot(p.z);
             // The stem is thinner at the top leaf.
-            let stem = 0.99 * blade.clasp.unwrap().radius;
+            let Base::Clasp(clasp, _) = blade.base else {
+                panic!("no leaf stalk was requested");
+            };
+            let stem = 0.99 * clasp.radius;
             assert!(mesh.positions.iter().all(|p| out(p) > stem));
             let base = mesh.uvs.iter().take_while(|uv| uv.y == 0.0).count();
             assert!(mesh.positions[..base].iter().all(|p| out(p) < 0.12));

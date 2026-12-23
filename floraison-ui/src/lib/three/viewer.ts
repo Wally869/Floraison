@@ -15,9 +15,8 @@ const VIEW_DIRECTION = new THREE.Vector3(0.35, 0.5, 1).normalize();
 const MARGIN = 1.2;
 /** Sunlight is warmer than the light of the sky. */
 const WARM = new THREE.Color(1, 0.93, 0.82);
-const LIGHT_DIRECTION = new THREE.Vector3(0.5, 1, 0.7).normalize();
-/** Behind the plant and to the side, so that the petals glow. */
-const BACK_LIGHT = new THREE.Vector3(-0.75, 0.8, -0.5).normalize();
+/** The color of a sun that is near the horizon. */
+const LOW_SUN = new THREE.Color(1, 0.62, 0.34);
 
 export class Viewer {
 	private scene = new THREE.Scene();
@@ -52,6 +51,8 @@ export class Viewer {
 	private realistic: RealisticStyle | null = null;
 	private isRealistic = false;
 	private depthBlur = 0;
+	/** From the plant to the sun. */
+	private sunDirection = new THREE.Vector3(0, 1, 0);
 	private focus = 0;
 	private refineRequest = 0;
 	private capturing = false;
@@ -66,8 +67,24 @@ export class Viewer {
 		// Unlike ACES, this curve keeps the hue and saturation of the petals.
 		this.renderer.toneMapping = THREE.NeutralToneMapping;
 		this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-		// The light does not move, so the shadows change only with the model.
+		// The shadows change only with the model and the sun.
 		this.renderer.shadowMap.autoUpdate = false;
+
+		// Stamens, pistils and receptacles are matt. Glossy ones look like plastic.
+		this.material.onBeforeCompile = (shader) => {
+			shader.vertexShader = shader.vertexShader
+				.replace('void main() {', 'attribute float surface;\nvarying float vMatt;\nvoid main() {')
+				.replace(
+					'#include <begin_vertex>',
+					'#include <begin_vertex>\nvMatt = surface < 0.5 || surface > 4.5 ? 1.0 : 0.0;'
+				);
+			shader.fragmentShader = shader.fragmentShader
+				.replace('void main() {', 'varying float vMatt;\nvoid main() {')
+				.replace(
+					'#include <roughnessmap_fragment>',
+					'#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.95, vMatt );'
+				);
+		};
 
 		this.key.castShadow = true;
 		this.key.shadow.mapSize.set(2048, 2048);
@@ -202,9 +219,7 @@ export class Viewer {
 	private fitLight() {
 		const { center, radius } = this.bounds;
 		this.key.target.position.copy(center);
-		this.key.position
-			.copy(center)
-			.addScaledVector(this.isRealistic ? BACK_LIGHT : LIGHT_DIRECTION, radius * 3);
+		this.key.position.copy(center).addScaledVector(this.sunDirection, radius * 3);
 		this.fill.position.set(-1, 0.6, -1);
 		const shadow = this.key.shadow.camera;
 		shadow.left = shadow.bottom = -radius * 1.05;
@@ -256,7 +271,10 @@ export class Viewer {
 		this.hemisphere.intensity = this.isRealistic ? 0 : s.ambientIntensity;
 		this.fill.intensity = this.isRealistic ? 0 : 0.8;
 		this.key.color.set(s.directionalColor);
-		if (this.isRealistic) this.key.color.multiply(WARM);
+		if (this.isRealistic) {
+			const high = THREE.MathUtils.smoothstep(s.sun.realistic.height, 5, 38);
+			this.key.color.multiply(LOW_SUN.clone().lerp(WARM, high));
+		}
 		this.key.intensity = s.directionalIntensity * (this.isRealistic ? 3.5 : 1);
 		this.renderer.toneMappingExposure = s.exposure;
 		this.axes.visible = s.showAxes;
@@ -281,8 +299,14 @@ export class Viewer {
 
 	private setStyle(s: ViewerSettings) {
 		this.isRealistic = s.style === 'realistic';
+		const { angle, height } = s.sun[s.style];
+		this.sunDirection.setFromSphericalCoords(
+			1,
+			THREE.MathUtils.degToRad(90 - height),
+			THREE.MathUtils.degToRad(angle)
+		);
 		if (this.isRealistic && !this.realistic) {
-			this.realistic = new RealisticStyle(this.renderer, BACK_LIGHT);
+			this.realistic = new RealisticStyle(this.renderer);
 			this.realistic.resize();
 			this.scene.add(this.realistic.ground.mesh);
 			this.realistic.material.setModelRadius(this.bounds.radius);
@@ -292,7 +316,7 @@ export class Viewer {
 		this.depthBlur = s.depthBlur;
 		const plain = new THREE.Color(s.backgroundColor);
 		if (this.realistic && this.isRealistic) {
-			const garden = this.realistic.environment(s.skyColor, s.groundColor);
+			const garden = this.realistic.environment(s.skyColor, s.groundColor, this.sunDirection);
 			this.model.material = this.realistic.material;
 			this.scene.environment = garden;
 			this.scene.environmentIntensity = 0.55 * s.ambientIntensity;
