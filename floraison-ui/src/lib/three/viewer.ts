@@ -24,7 +24,14 @@ export class Viewer {
 	private axes = new THREE.AxesHelper(10);
 	private ground = new THREE.Mesh(
 		new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-		new THREE.ShadowMaterial({ opacity: 0.3 })
+		// The offset keeps petals that lie on the ground in front of it.
+		new THREE.ShadowMaterial({
+			opacity: 0.3,
+			depthWrite: false,
+			polygonOffset: true,
+			polygonOffsetFactor: 1,
+			polygonOffsetUnits: 4
+		})
 	);
 	private material = new THREE.MeshStandardMaterial({
 		vertexColors: true,
@@ -134,7 +141,7 @@ export class Viewer {
 		shadow.updateProjectionMatrix();
 
 		const floor = this.model.geometry.boundingBox?.min.y ?? 0;
-		this.ground.position.set(center.x, floor - 0.02 * radius, center.z);
+		this.ground.position.set(center.x, floor, center.z);
 		this.ground.scale.setScalar(radius * 8);
 		this.renderer.shadowMap.needsUpdate = true;
 	}

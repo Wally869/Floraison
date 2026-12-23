@@ -383,6 +383,12 @@ impl Skeleton {
                 .map(|p| (self.nodes[p].position, self.radii[i]))
                 .into_iter()
                 .collect();
+            if let (None, Some(child)) = (parent, main[i]) {
+                // A leaning trunk goes into the ground, so that no side is open.
+                let base = self.nodes[i].position;
+                let into = (base - self.nodes[child].position).normalize_or(Vec3::NEG_Y);
+                chain.push((base + into * tree.trunk_width, self.radii[i]));
+            }
             let mut next = Some(i);
             while let Some(n) = next {
                 chain.push((self.nodes[n].position, self.radii[n]));
@@ -506,7 +512,7 @@ pub(crate) fn fallen_petals<'a>(tree: &TreeParams, petal: &'a PetalParams) -> Ve
             // Horizontal, with the inner side up.
             let lying = attach(TAU * random.unit(), 1.5 + 0.12 * random.signed());
             let frame = Frame {
-                position: position + Vec3::Y * 0.02,
+                position,
                 rotation: lying,
             };
             Blade {

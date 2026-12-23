@@ -28,6 +28,9 @@
 	const button =
 		'flex-1 rounded border border-gray-300 bg-white px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40';
 
+	const arrow =
+		'w-9 shrink-0 rounded border border-gray-300 bg-white text-xl leading-none text-gray-800 hover:bg-gray-100';
+
 	function addModel() {
 		// A copy of the current one, one step older.
 		flowers.splice(model + 1, 0, copy(flower));
@@ -41,10 +44,17 @@
 >
 	<h1 class="mb-3 pl-20 text-xl font-bold text-gray-800 md:pl-0">Floraison</h1>
 
-	<label class="block text-xs text-gray-600">
-		Preset
+	<label for="preset" class="block text-xs text-gray-600">Preset</label>
+	<div class="mt-1 flex gap-1">
+		<button
+			class={arrow}
+			onclick={() => plant.step(-1)}
+			aria-label="Previous"
+			title="Previous preset (Left arrow key)">‹</button
+		>
 		<select
-			class="mt-1 w-full rounded border border-gray-300 bg-white p-1.5 text-sm text-gray-900"
+			id="preset"
+			class="min-w-0 flex-1 rounded border border-gray-300 bg-white p-1.5 text-sm text-gray-900"
 			value={plant.source}
 			onchange={(e) => plant.load(e.currentTarget.value as PresetId)}
 		>
@@ -59,7 +69,13 @@
 				</optgroup>
 			{/each}
 		</select>
-	</label>
+		<button
+			class={arrow}
+			onclick={() => plant.step(1)}
+			aria-label="Next"
+			title="Next preset (Right arrow key)">›</button
+		>
+	</div>
 	<p class="mt-1 h-4 text-xs text-gray-500">
 		{#if plant.source !== 'random'}<i>{presets[plant.source].species}</i>{/if}
 		{#if plant.modified}(modified){/if}

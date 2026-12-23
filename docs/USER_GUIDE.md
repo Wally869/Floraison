@@ -30,7 +30,7 @@ Welcome to Floraison, a procedural 3D flower generator based on botanical princi
 
 ### Preset and plant buttons
 
-- **Preset**: 59 plants. The arrows below the plant, or the ← → keys, go to the next one. The camera keeps your angle and zoom. "(modified)" shows when you changed something.
+- **Preset**: 59 plants. The arrows beside the list and below the plant, or the ← → keys, go to the next one. The camera keeps your angle and zoom. "(modified)" shows when you changed something.
 - **Invent a species** (key R): everything is random.
 - **Grow a sibling** (key V): small changes, as between two plants of one species. Click again for more change.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y): these include preset changes.
