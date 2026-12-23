@@ -14,7 +14,7 @@ Each petal is one sheet. It is correct in the viewer and in tools that draw both
 
 ## Bloom order is fixed for each pattern
 
-Racemose patterns open from the bottom or the edge. Some species open from the top, for example *Liatris*. The preset does not show this.
+Racemose patterns open from the bottom or the edge, or from the top with **Top flowers open first**. Other orders, for example from the middle, are not possible.
 
 ## Leaves are simple
 

@@ -11,7 +11,9 @@ import type {
 	ReceptacleParams,
 	StamenParams,
 	TreeParams,
-	TubeParams
+	TubeParams,
+	RingParams,
+	FlowerParams
 } from './params';
 
 interface Base<T> {
@@ -65,6 +67,7 @@ export const petalFields: Field<PetalParams>[] = [
 	p('length', 'Length', 0.1, 10, 0.05),
 	p('width', 'Width', 0.05, 6, 0.05),
 	p('base_width', 'Base width', 0.05, 2),
+	p('heart', 'Heart-shaped base', 0, 0.5, 0.01, { hint: 'Length of the two lobes at the base' }),
 	p('widest', 'Widest point', 0.05, 0.95, 0.01, { hint: '0 = base, 1 = tip' }),
 	p('tip_sharpness', 'Tip sharpness', 0, 1, 0.01, { hint: '0 = rounded, 1 = pointed' }),
 	p('tip_width', 'Tip width', 0, 1),
@@ -183,6 +186,7 @@ const racemose = [
 	n('branch_count', 'Branches', 1, 150, 1),
 	n('branches_per_node', 'Branches per node', 1, 12, 1),
 	n('rotation_angle', 'Rotation angle', 0, 360, 0.5, deg),
+	n('one_sided', 'One-sided', 0, 1, 0.01, { hint: '1 = all branches on the front' }),
 	n('internode_bottom', 'Internode, bottom', 0, 4),
 	n('internode_top', 'Internode, top', 0, 4),
 	n('angle_bottom', 'Down angle, bottom', 0, 170, 1, deg),
@@ -211,7 +215,13 @@ export const patternFields: Record<Pattern, Field<InflorescenceParams>[]> = {
 		...flowerSizes
 	],
 	Spike: [...racemose, ...flowerSizes],
-	Corymb: [...racemose, n('branch_length_top', 'Height of the flat top', 0, 8), ...flowerSizes],
+	Corymb: [
+		...racemose,
+		n('branch_length_bottom', 'Radius of the flat top', 0, 8),
+		n('branch_length_top', 'Height of the flat top', 0, 8),
+		n('dome', 'Dome', 0, 1, 0.01, { hint: '0 = flat, 1 = the edge is much lower than the center' }),
+		...flowerSizes
+	],
 	Umbel: [
 		n('branch_count', 'Branches', 1, 250, 1),
 		n('rotation_angle', 'Rotation angle', 0, 360, 0.5, deg),
@@ -225,6 +235,57 @@ export const patternFields: Record<Pattern, Field<InflorescenceParams>[]> = {
 	Dichasium: cyme,
 	Drepanium: cyme
 };
+
+/**
+ * The same, with labels that say which layer they change. `compound`: each
+ * branch carries a cluster. `level` 0 is the main axis.
+ */
+export const layerFields = (
+	pattern: Pattern,
+	level: number,
+	compound: boolean
+): Field<InflorescenceParams>[] => {
+	if (level === 0 && !compound) return patternFields[pattern];
+	const names: [string, string][] = compound
+		? [
+				['Branches', 'Clusters'],
+				['Branch length', 'Cluster stalk'],
+				['Flower size', 'Cluster size']
+			]
+		: [
+				['Branches', 'Flowers per cluster'],
+				['Branch length', 'Flower stalk']
+			];
+	const rename = (label: string) => {
+		const name = names.find(([from]) => label === from || label.startsWith(`${from},`));
+		return name ? label.replace(name[0], name[1]) : label;
+	};
+	const fields = patternFields[pattern].map((f) => ({ ...f, label: rename(f.label) }));
+	const cyme = pattern === 'Solitary' || pattern === 'Dichasium' || pattern === 'Drepanium';
+	if (!compound || cyme) return fields;
+	const label =
+		pattern === 'Umbel' ? 'Flowers in the center clusters' : 'Flowers in the top clusters';
+	const hint = 'Compared with the clusters at the other end. 1 = the same number';
+	return [...fields, n('sub_count_top', label, 0.05, 3, 0.01, { hint })];
+};
+
+export const budFields: Field<FlowerParams>[] = [
+	color<FlowerParams>()('color_bud', 'Bud color', true)
+];
+
+const g = range<RingParams>();
+export const ringFields: Field<RingParams>[] = [
+	g('count', 'Flowers', 0, 40, 1),
+	g('radius', 'Distance from the stem', 0, 10),
+	g('height', 'Height', -6, 6, 0.01, { hint: 'Compared with the end of the stem' }),
+	g('facing', 'Facing', 0, 180, 1, { unit: '°', hint: '0 = up, 90 = outward, 180 = down' }),
+	g('flower_size', 'Flower size', 0.05, 2),
+	g('age', 'Age', 0, 1, 0.01, { hint: '0 = buds, 1 = open' }),
+	g('start', 'Start of the stalks', 0, 1, 0.01, {
+		hint: '0 = at the lowest branch, 1 = at the end of the stem'
+	}),
+	g('turn', 'Turn', 0, 360, 1, { unit: '°' })
+];
 
 export const patternNames: Record<Pattern, string> = {
 	Solitary: 'Solitary (one flower)',

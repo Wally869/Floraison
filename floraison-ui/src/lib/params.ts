@@ -13,6 +13,7 @@ export interface PetalParams {
 	length: number;
 	width: number;
 	base_width: number;
+	heart: number;
 	widest: number;
 	tip_sharpness: number;
 	tip_width: number;
@@ -135,6 +136,7 @@ export interface FlowerParams {
 	petal: PetalParams;
 	sepal: PetalParams;
 	tube: TubeParams | null;
+	color_bud: Color | null;
 }
 
 export type Pattern =
@@ -165,6 +167,7 @@ export interface InflorescenceParams {
 	branch_count: number;
 	branches_per_node: number;
 	rotation_angle: number;
+	one_sided: number;
 	peduncle_length: number;
 	internode_bottom: number;
 	internode_top: number;
@@ -172,6 +175,7 @@ export interface InflorescenceParams {
 	angle_top: number;
 	branch_length_bottom: number;
 	branch_length_top: number;
+	dome: number;
 	flower_size_bottom: number;
 	flower_size_top: number;
 	recursion_depth: number;
@@ -198,6 +202,22 @@ export interface InflorescenceParams {
 	leaves: LeafParams | null;
 	bract: PetalParams | null;
 	sub: InflorescenceParams | null;
+	sub_count_top: number;
+	rings: RingParams[];
+}
+
+/** A circle of flowers with its own count and place. */
+export interface RingParams {
+	count: number;
+	radius: number;
+	height: number;
+	start: number;
+	facing: number;
+	turn: number;
+	flower_size: number;
+	age: number;
+	/** `null` = the main flower. */
+	flower: FlowerParams | null;
 }
 
 export type Crown = 'Round' | 'Umbrella' | 'Cone' | 'Column' | 'Vase';
@@ -244,6 +264,7 @@ export const petal = (p: Partial<PetalParams> = {}): PetalParams => ({
 	length: 3,
 	width: 1.2,
 	base_width: 0.4,
+	heart: 0,
 	widest: 0.5,
 	tip_sharpness: 0.4,
 	tip_width: 0,
@@ -401,6 +422,7 @@ export const inflorescence = (p: Partial<InflorescenceParams> = {}): Inflorescen
 	branch_count: 12,
 	branches_per_node: 1,
 	rotation_angle: 137.5,
+	one_sided: 0,
 	peduncle_length: 4,
 	internode_bottom: 1.2,
 	internode_top: 0.5,
@@ -408,6 +430,7 @@ export const inflorescence = (p: Partial<InflorescenceParams> = {}): Inflorescen
 	angle_top: 25,
 	branch_length_bottom: 1.5,
 	branch_length_top: 0.6,
+	dome: 0.15,
 	flower_size_bottom: 0.6,
 	flower_size_top: 0.4,
 	recursion_depth: 3,
@@ -434,6 +457,21 @@ export const inflorescence = (p: Partial<InflorescenceParams> = {}): Inflorescen
 	leaves: null,
 	bract: null,
 	sub: null,
+	sub_count_top: 1,
+	rings: [],
+	...p
+});
+
+export const flowerRing = (p: Partial<RingParams> = {}): RingParams => ({
+	count: 8,
+	radius: 3,
+	height: 0.5,
+	start: 0.5,
+	facing: 30,
+	turn: 0,
+	flower_size: 0.6,
+	age: 1,
+	flower: null,
 	...p
 });
 
@@ -492,5 +530,27 @@ export const flower = (p: Partial<FlowerParams> = {}): FlowerParams => ({
 	petal: petal(),
 	sepal: sepal(),
 	tube: null,
+	color_bud: null,
 	...p
 });
+
+/** Approximate number of flowers of an inflorescence. */
+export function flowerCount(p: InflorescenceParams, share = 1): number {
+	const own = Math.max(1, Math.round(p.branch_count * share));
+	const ends =
+		p.pattern === 'Solitary'
+			? 1
+			: p.pattern === 'Dichasium'
+				? 2 ** (p.recursion_depth + 1) - 1
+				: p.pattern === 'Drepanium'
+					? p.recursion_depth + 1
+					: own;
+	const rings = p.rings.reduce((sum, r) => sum + r.count, 0);
+	if (!p.sub) return ends + rings;
+	let sum = rings;
+	for (let i = 0; i < ends; i++) {
+		const t = ends > 1 ? i / (ends - 1) : 0;
+		sum += flowerCount(p.sub, 1 + (p.sub_count_top - 1) * t);
+	}
+	return sum;
+}

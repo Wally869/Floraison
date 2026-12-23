@@ -25,6 +25,9 @@ pub struct PetalParams {
     pub width: f32,
     /// Width where the petal attaches.
     pub base_width: f32,
+    /// Length of the two lobes beside the attachment as a fraction of `length`,
+    /// as in a heart-shaped leaf.
+    pub heart: f32,
     /// Position of the maximum width along the vein, 0 to 1.
     pub widest: f32,
     /// 0 = rounded tip, 1 = pointed tip.
@@ -72,6 +75,7 @@ impl Default for PetalParams {
             length: 3.0,
             width: 1.2,
             base_width: 0.4,
+            heart: 0.0,
             widest: 0.5,
             tip_sharpness: 0.4,
             tip_width: 0.0,
@@ -146,7 +150,10 @@ impl PetalParams {
     fn width_at(&self, t: f32) -> f32 {
         let widest = self.widest.clamp(0.05, 0.95);
         if t <= widest {
-            return lerp(self.base_width, self.width, (t / widest * PI * 0.5).sin());
+            // The lobes start at the attachment, so the blade is wide there.
+            let lobes = 0.72 * self.width * smoothstep(5.0 * self.heart);
+            let base = self.base_width.max(lobes);
+            return lerp(base, self.width, (t / widest * PI * 0.5).sin());
         }
         let k = (t - widest) / (1.0 - widest);
         let sharp = self.tip_sharpness.clamp(0.0, 1.0);
@@ -214,7 +221,10 @@ impl PetalParams {
                     let angle = 0.5 * arc * s;
                     (radius * angle.sin(), radius * (1.0 - angle.cos()))
                 };
-                let y = self.length * self.tip_offset(s) * t.powi(4);
+                // The middle column is ahead, so that the attachment stays in place.
+                let back = 1.0 - 1.227 * (1.0 - s.abs()).powi(2);
+                let lobe = self.heart * back * (1.0 - t).powi(3);
+                let y = self.length * (self.tip_offset(s) * t.powi(4) - lobe);
                 net.push(frame.point(Vec3::new(x, y, z + half * fold * s.abs())));
             }
         }
@@ -262,11 +272,20 @@ pub(crate) fn generate_sheet(params: &PetalParams, seed: u32) -> Sheet {
         }
     }
     if params.fringe > 0.0 {
-        let last = rows * stride;
-        for col in (1..cols).step_by(2) {
-            let (tip, below) = (points[last + col], points[last - stride + col]);
-            let inward = (below - tip).normalize_or_zero();
-            points[last + col] = tip + inward * params.fringe * params.length;
+        // Every second column ends below the tip. Its rows move down with it,
+        // so that the surface has no fold.
+        let f = params.fringe.min(0.6);
+        let power = (0.9 / f).min(6.0);
+        let smooth = points.clone();
+        for row in 1..=rows {
+            let t = row_position(row as f32 / rows as f32);
+            let below = 1.0 - (1.0 - (t - f * t.powf(power))).max(0.0).powf(1.0 / 1.5);
+            let place = below.max(0.0) * rows as f32;
+            let low = (place as usize).min(rows - 1);
+            for col in (1..cols).step_by(2) {
+                let at = |r: usize| smooth[r * stride + col];
+                points[row * stride + col] = at(low).lerp(at(low + 1), place - low as f32);
+            }
         }
     }
 
@@ -300,6 +319,39 @@ mod tests {
         let xs = mesh.positions.iter().filter(|p| (p.y - y).abs() < 0.15);
         let (low, high) = xs.fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.x), h.max(p.x)));
         high - low
+    }
+
+    #[test]
+    fn fringe_cuts_teeth_into_the_tip() {
+        let p = PetalParams {
+            tip_width: 0.8,
+            fringe: 0.3,
+            ..Default::default()
+        };
+        let sheet = generate_sheet(&p, 0);
+        let column = |c: usize| (0..=sheet.rows).map(move |r| r * (sheet.cols + 1) + c);
+        let heights = |c: usize| column(c).map(|i| sheet.points[i].y).collect::<Vec<_>>();
+        let (tooth, gap) = (heights(2), heights(3));
+        assert!(tooth[sheet.rows] - gap[sheet.rows] > 0.2 * p.length);
+        assert!(gap.windows(2).all(|w| w[1] >= w[0]));
+    }
+
+    #[test]
+    fn heart_leaf_has_two_lobes_behind_its_base() {
+        let leaf = PetalParams {
+            heart: 0.25,
+            width: 2.6,
+            widest: 0.3,
+            ..Default::default()
+        };
+        let mesh = generate(&leaf);
+        for side in [-1.0, 1.0] {
+            let lobe = mesh.positions.iter().filter(|p| p.x * side > 0.4);
+            assert!(lobe.map(|p| p.y).fold(f32::MAX, f32::min) < -0.4);
+        }
+        // The attachment does not move.
+        let base = mesh.positions.iter().filter(|p| p.x.abs() < 1e-3);
+        assert!(base.map(|p| p.y).fold(f32::MAX, f32::min).abs() < 1e-3);
     }
 
     #[test]

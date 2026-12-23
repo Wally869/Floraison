@@ -16,6 +16,6 @@ mod tree;
 
 pub use assemble::assemble;
 pub use layout::{layout, Layout, Site, Stem};
-pub use params::{InflorescenceParams, LeafParams, Pattern};
-pub use spacing::Bloom;
+pub use params::{InflorescenceParams, LeafParams, Pattern, RingParams};
+pub use spacing::Blooms;
 pub use tree::{Crown, TreeParams};

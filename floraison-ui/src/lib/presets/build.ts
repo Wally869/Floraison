@@ -113,6 +113,8 @@ interface FlowerSpec {
 	receptacle?: Partial<ReceptacleParams>;
 	tube?: Partial<TubeParams>;
 	jitter?: Partial<Jitter>;
+	/** Petal color of the buds. */
+	bud?: Color;
 }
 
 /** Build a flower. Whorls that are not given are absent. */
@@ -130,5 +132,6 @@ export const build = (s: FlowerSpec): FlowerParams =>
 		stamen: stamen(s.stamen),
 		pistil: pistil(s.pistil),
 		receptacle: receptacle(s.receptacle),
-		tube: s.tube ? tube(s.tube) : null
+		tube: s.tube ? tube(s.tube) : null,
+		color_bud: s.bud ?? null
 	});

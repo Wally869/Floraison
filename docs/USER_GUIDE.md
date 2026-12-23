@@ -57,6 +57,8 @@ Each whorl has:
 
 - **Widest point**: 0 = base, 1 = tip
 - **Tip sharpness**: 0 = rounded, 1 = pointed
+- **Heart-shaped base**: makes two lobes beside the attachment, as in a lilac leaf.
+- **Bud color**: color of the petals in the buds. Without it, buds are a green version of the open flower.
 - **Tip width**: opens the tip. **Notch** and **Fringe** need it.
 - **Curl**: + = toward the flower axis (tulip), - = away from it (lily). 1 = half a turn. **Tip curl** acts at the tip only.
 - **Cup**: cross-section curve. 1 = closed tube.
@@ -89,11 +91,29 @@ Set the checkbox to put the flower on a plant.
 - **Tropism**: negative = flowers droop, positive = flowers go up
 - **Axis sketch**: draw the stem with one stroke, as you see it from the camera. It can also hang down. **Depth of the sketch** makes a spiral from an S, as in the paper.
 - **Leaves** and **Bracts**. **Leaf stalk** is the length of the petiole. 0 puts the blade directly on the stem. **Leaflets** makes a compound leaf: the blade then sets the shape of one leaflet. **Leaflet fan** goes from a feather (0) to a hand (1)
-- **Compound**: puts an inflorescence on each branch. An umbel of umbels gives Queen Anne's lace. A raceme of racemes gives astilbe.
+- **One-sided** (raceme, spike, corymb): turns the branches toward the front. 0 = all around the stem
+- **Radius**, **Height** and **Dome** (corymb): the shape of the flat top. The ends of the stalks are spread evenly on it.
+
+#### Two layers of branches
+
+Set **Second layer: clusters** to put a cluster of flowers on each branch. An umbel of umbels gives Queen Anne's lace. A raceme of racemes gives astilbe. The text at the top shows how many flowers each part has.
+
+| To change | Use |
+| --- | --- |
+| Number of clusters | **Clusters**, first layer |
+| Flowers in each cluster | **Flowers per cluster**, second layer |
+| More flowers in the clusters at one end | **Flowers in the top clusters** (umbel: center), first layer |
+| Distance of the clusters from the stem | **Cluster stalk** (corymb: **Radius** and **Height of the flat top**), first layer |
+| Distance between the flowers of a cluster | **Flower stalk** (corymb: **Radius of the flat top**), second layer |
+| Size of a complete cluster | **Cluster size**, first layer |
+
+#### Ring of flowers
+
+Click **+ Add a ring of flowers** for a circle of flowers around the others. It has its own count, distance, height, size and direction. With **Different flower**, it also has its own flower: select **Ring** in the list of flowers to change it. The large outer flowers of the lacecap hydrangea are a ring.
 
 ### Flower models by age
 
-With one model, buds are automatic. Click **+** to add a model. Each model gets an equal part of the age range, youngest first. The lacecap hydrangea uses this for its small inner flowers and large outer flowers.
+With one model, buds are automatic. Click **+** to add a model. Each model gets an equal part of the age range, youngest first.
 
 ### Viewer
 

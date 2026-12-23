@@ -1,13 +1,14 @@
 //! Room for each flower.
 //!
-//! 1. [`Bloom::make_room`]: flowers of an inflorescence bend their stalks until
+//! 1. [`Blooms::make_room`]: flowers of an inflorescence bend their stalks until
 //!    each one has room. A flower is a group of balls, so that flat flowers can
 //!    stand side by side.
 //! 2. [`Space`]: blossoms and leaves of a tree look for a free place.
-//! 3. [`Bloom::confine`]: petals that still touch another flower bend back at a
+//! 3. [`Blooms::confine`]: petals that still touch another flower bend back at a
 //!    wall between the two flowers.
 
 use crate::layout::{Layout, Site};
+use crate::InflorescenceParams;
 use floraison_components::{flower, FlowerParams};
 use floraison_core::{lerp, smoothstep, Polyline, Quat, Vec3};
 use std::collections::HashMap;
@@ -21,20 +22,43 @@ const DENSE: usize = 800;
 /// Largest movement of a flower as a fraction of its stalk length.
 const REACH: f32 = 0.5;
 const BALLS: usize = 9;
+/// The same for a ring, whose place is set directly.
+const RING_REACH: f32 = 0.12;
+
+/// How the flower at a site looks.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Look {
+    /// Index in [`Blooms::models`].
+    pub model: usize,
+    /// 0 = bud, 1 = open.
+    pub open: f32,
+    pub wilt: f32,
+}
+
+/// All flower models of a plant with their sizes.
+#[derive(Debug, Clone)]
+pub struct Blooms<'a> {
+    /// The stages in ascending order of age, then those of the rings.
+    models: Vec<(&'a FlowerParams, Bloom)>,
+    stages: usize,
+    /// 0 = all buds, 0.5 = natural gradient, 1 = all open.
+    distribution: f32,
+    wilting: f32,
+}
 
 /// Size and rough shape of an open flower at scale 1.
 #[derive(Debug, Clone)]
-pub struct Bloom {
+struct Bloom {
     /// Distance from the attachment to the center of the flower.
-    pub height: f32,
-    pub radius: f32,
+    height: f32,
+    radius: f32,
     /// Farthest point from the center.
     reach: f32,
     balls: Vec<(Vec3, f32)>,
 }
 
 impl Bloom {
-    pub fn measure(flower: &FlowerParams) -> Self {
+    fn measure(flower: &FlowerParams) -> Self {
         let mesh = flower::generate(&flower.with_detail(0.3));
         let points = &mesh.positions;
         let (mut low, mut high, mut radius) = (0.0f32, 0.0f32, 0.0f32);
@@ -86,16 +110,86 @@ impl Bloom {
             balls,
         }
     }
+}
 
-    /// Buds are smaller.
-    fn openness(site: &Site) -> f32 {
-        (0.35 + 1.1 * site.age).min(1.0)
+impl<'a> Blooms<'a> {
+    pub fn new(
+        stages: &'a [FlowerParams],
+        inflorescence: Option<&'a InflorescenceParams>,
+        distribution: f32,
+        wilting: f32,
+    ) -> Self {
+        let mut flowers: Vec<&FlowerParams> = stages.iter().collect();
+        let mut level = inflorescence;
+        while let Some(params) = level {
+            flowers.extend(params.rings.iter().filter_map(|r| r.flower.as_ref()));
+            level = params.sub.as_deref();
+        }
+        Self {
+            models: flowers
+                .into_iter()
+                .map(|f| (f, Bloom::measure(f)))
+                .collect(),
+            stages: stages.len(),
+            distribution: distribution.clamp(0.0, 1.0),
+            wilting: wilting.clamp(0.0, 1.0),
+        }
+    }
+
+    pub(crate) fn model(&self, index: usize) -> &'a FlowerParams {
+        self.models[index].0
+    }
+
+    /// Radius of the open main flower at scale 1.
+    pub(crate) fn radius(&self) -> f32 {
+        self.models[self.stages - 1].1.radius
+    }
+
+    pub(crate) fn look(&self, site: &Site) -> Look {
+        let (age, wilt) = match site.ring {
+            Some(ring) => {
+                if let Some(flower) = &ring.flower {
+                    let same = |(f, _): &(&FlowerParams, Bloom)| std::ptr::eq(*f, flower);
+                    let model = self.models.iter().position(same).unwrap_or(0);
+                    return Look {
+                        model,
+                        open: smoothstep(site.age / 0.6),
+                        wilt: 0.0,
+                    };
+                }
+                (site.age, 0.0)
+            }
+            None => distribute(site.age, self.distribution, self.wilting),
+        };
+        if self.stages > 1 {
+            // Each stage gets an equal share of the age range.
+            let index = (age * self.stages as f32) as usize;
+            Look {
+                model: index.min(self.stages - 1),
+                open: 1.0,
+                wilt: 0.0,
+            }
+        } else {
+            Look {
+                model: 0,
+                open: smoothstep(age / 0.6),
+                wilt,
+            }
+        }
+    }
+
+    /// The size of the flower at `site`, and its scale. Buds are smaller.
+    fn of(&self, site: &Site) -> (&Bloom, f32) {
+        let look = self.look(site);
+        let scale = site.scale * lerp(0.35, 1.0, look.open);
+        (&self.models[look.model].1, scale)
     }
 
     /// Center and radius in world space.
     pub(crate) fn sphere(&self, site: &Site) -> (Vec3, f32) {
-        let center = site.frame.position + site.frame.direction() * self.height * site.scale;
-        (center, self.radius * site.scale * Self::openness(site))
+        let (bloom, k) = self.of(site);
+        let center = site.frame.position + site.frame.direction() * bloom.height * k;
+        (center, bloom.radius * k)
     }
 
     pub(crate) fn make_room(&self, layout: &mut Layout, strength: f32) {
@@ -112,27 +206,31 @@ impl Bloom {
             .iter()
             .zip(&centers)
             .map(|(site, center)| {
-                let k = site.scale * Self::openness(site);
+                let (bloom, k) = self.of(site);
                 if count > DENSE {
-                    return vec![(Vec3::ZERO, 0.8 * self.radius * k)];
+                    return vec![(Vec3::ZERO, 0.8 * bloom.radius * k)];
                 }
                 let ball = |(p, r): &(Vec3, f32)| (site.frame.point(*p * k) - *center, r * k);
-                self.balls.iter().map(ball).collect()
+                bloom.balls.iter().map(ball).collect()
             })
             .collect();
         let extent: Vec<f32> = layout
             .sites
             .iter()
-            .map(|s| self.reach * s.scale * Self::openness(s))
+            .map(|s| {
+                let (bloom, k) = self.of(s);
+                bloom.reach * k
+            })
             .collect();
         let reach: Vec<f32> = layout
             .sites
             .iter()
             .map(|s| {
+                let part = if s.ring.is_some() { RING_REACH } else { REACH };
                 s.stalk.map_or(0.0, |i| {
                     let frames = &layout.stems[i].frames;
                     let ends = [0, frames.len() - 1].map(|k| frames[k].position);
-                    REACH * ends[0].distance(ends[1])
+                    part * ends[0].distance(ends[1])
                 })
             })
             .collect();
@@ -187,9 +285,11 @@ impl Bloom {
             for &(i, j) in &neighbors {
                 let apart = centers[i] - centers[j];
                 let mut depth = 0.0f32;
-                for (p, r) in &balls[i] {
-                    for (q, s) in &balls[j] {
-                        depth = depth.max(r + s - (apart + *p - *q).length());
+                if apart.length() < extent[i] + extent[j] {
+                    for (p, r) in &balls[i] {
+                        for (q, s) in &balls[j] {
+                            depth = depth.max(r + s - (apart + *p - *q).length());
+                        }
                     }
                 }
                 let step = apart.normalize_or(Vec3::Y) * (0.3 * depth * strength);
@@ -259,10 +359,10 @@ impl Bloom {
         let spheres: Vec<(Vec3, f32)> = sites
             .iter()
             .map(|s| {
-                let k = s.scale * Self::openness(s);
+                let (bloom, k) = self.of(s);
                 (
-                    s.frame.position + s.frame.direction() * self.height * k,
-                    self.reach * k,
+                    s.frame.position + s.frame.direction() * bloom.height * k,
+                    bloom.reach * k,
                 )
             })
             .collect();
@@ -357,6 +457,17 @@ impl Space {
     }
 }
 
+/// Shift the natural age by the user control. Returns `(age, wilt)`.
+fn distribute(age: f32, distribution: f32, wilting: f32) -> (f32, f32) {
+    let d = 2.0 * distribution;
+    let wilt = wilting * smoothstep((age - 0.6) / 0.4);
+    if d < 1.0 {
+        (age * d, wilt * d)
+    } else {
+        (lerp(age, 1.0, d - 1.0), wilt * (2.0 - d))
+    }
+}
+
 fn closest(line: &[Vec3], p: Vec3) -> Vec3 {
     line.windows(2)
         .map(|w| {
@@ -385,14 +496,15 @@ mod tests {
             spacing: 1.0,
             ..Default::default()
         };
-        let bloom = Bloom::measure(&FlowerParams::default());
-        let overlap = |used: Option<&Bloom>| {
+        let flowers = [FlowerParams::default()];
+        let blooms = Blooms::new(&flowers, None, 0.5, 0.0);
+        let overlap = |used: Option<&Blooms>| {
             let l = layout(&params, used);
             let balls: Vec<Vec<(Vec3, f32)>> = l
                 .sites
                 .iter()
                 .map(|s| {
-                    let k = s.scale * Bloom::openness(s);
+                    let (bloom, k) = blooms.of(s);
                     let ball = |(p, r): &(Vec3, f32)| (s.frame.point(*p * k), r * k);
                     bloom.balls.iter().map(ball).collect()
                 })
@@ -409,14 +521,54 @@ mod tests {
             }
             sum
         };
-        let (before, after) = (overlap(None), overlap(Some(&bloom)));
+        let (before, after) = (overlap(None), overlap(Some(&blooms)));
         assert!(after < 0.6 * before, "{before} -> {after}");
     }
 
     #[test]
+    fn small_flowers_do_not_need_the_room_of_large_ones() {
+        let small = FlowerParams::default();
+        let mut large = small.clone();
+        large.petal.length *= 6.0;
+        large.petal.width *= 6.0;
+        let ring = crate::RingParams {
+            radius: 20.0,
+            flower: Some(large),
+            ..Default::default()
+        };
+        let plain = InflorescenceParams {
+            pattern: crate::Pattern::Corymb,
+            branch_count: 40,
+            ..Default::default()
+        };
+        let with_ring = InflorescenceParams {
+            rings: vec![ring],
+            ..plain.clone()
+        };
+        let flowers = [small];
+        let places = |p: &InflorescenceParams| -> Vec<Vec3> {
+            let l = layout(p, Some(&Blooms::new(&flowers, Some(p), 0.5, 0.0)));
+            l.sites.iter().map(|s| s.frame.position).collect()
+        };
+        let (a, b) = (places(&plain), places(&with_ring));
+        for (a, b) in a.iter().zip(&b) {
+            assert!(a.distance(*b) < 1e-3, "{a} -> {b}");
+        }
+    }
+
+    #[test]
+    fn age_distribution_end_points() {
+        assert_eq!(distribute(0.7, 0.0, 1.0).0, 0.0);
+        assert_eq!(distribute(0.7, 0.5, 0.0), (0.7, 0.0));
+        assert_eq!(distribute(0.7, 1.0, 1.0), (1.0, 0.0));
+        assert!(distribute(1.0, 0.5, 1.0).1 > 0.99);
+    }
+
+    #[test]
     fn petals_stay_on_their_side() {
-        let flower = FlowerParams::default();
-        let bloom = Bloom::measure(&flower);
+        let flowers = [FlowerParams::default()];
+        let blooms = Blooms::new(&flowers, None, 0.5, 0.0);
+        let reach = blooms.models[0].1.reach;
         let site = |x: f32| Site {
             frame: Frame {
                 position: Vec3::X * x,
@@ -425,14 +577,15 @@ mod tests {
             scale: 1.0,
             age: 1.0,
             stalk: None,
+            ring: None,
         };
-        let sites = [site(0.0), site(1.4 * bloom.reach)];
-        let part = flower::generate(&flower).positions;
+        let sites = [site(0.0), site(1.4 * reach)];
+        let part = flower::generate(&flowers[0]).positions;
         let mut points: Vec<Vec3> = part.clone();
         points.extend(part.iter().map(|p| *p + sites[1].frame.position));
         let n = part.len();
-        bloom.confine(&mut points, &[0..n, n..2 * n], &sites);
-        let wall = 0.7 * bloom.reach;
+        blooms.confine(&mut points, &[0..n, n..2 * n], &sites);
+        let wall = 0.7 * reach;
         assert!(part.iter().any(|p| p.x > wall));
         assert!(points[..n].iter().all(|p| p.x < wall));
         assert!(points[n..].iter().all(|p| p.x > wall));
