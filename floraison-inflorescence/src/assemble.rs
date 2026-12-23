@@ -27,9 +27,10 @@ pub fn assemble(
     stages: &[FlowerParams],
 ) -> Mesh {
     let open = stages.last().expect("at least one flower model");
+    let bloom = Bloom::measure(open);
     let layout = match (tree, inflorescence) {
-        (Some(tree), _) => layout_tree(tree, inflorescence),
-        (None, Some(params)) => layout(params, Some(measure(open))),
+        (Some(tree), _) => layout_tree(tree, inflorescence, &bloom),
+        (None, Some(params)) => layout(params, Some(&bloom)),
         (None, None) => {
             // The same orientation as at the end of a stem.
             let up = Frame::facing(Vec3::ZERO, Vec3::Y).matrix(1.0);
@@ -47,8 +48,8 @@ pub fn assemble(
     // Fewer triangles per flower when there are many flowers.
     let count = layout.sites.len().max(1) as f32;
     // On a tree they are also far from the camera.
-    let (full, least) = if tree.is_some() {
-        (28.0, 0.18)
+    let (full, least): (f32, f32) = if tree.is_some() {
+        (20.0, 0.13)
     } else {
         (40.0, 0.3)
     };
@@ -59,8 +60,9 @@ pub fn assemble(
         _ => VARIANTS,
     };
 
-    let mut mesh = Mesh::default();
+    let mut mesh = layout.wood.clone();
     stems(&mut mesh, &layout);
+    let mut ranges = Vec::with_capacity(layout.sites.len());
 
     let mut flowers: HashMap<(usize, u32, u32, u32), Mesh> = HashMap::new();
     for (i, site) in layout.sites.iter().enumerate() {
@@ -83,8 +85,11 @@ pub fn assemble(
             }
             flower::generate(&model)
         });
+        let start = mesh.vertex_count();
         mesh.append_transformed(flower, &site.frame.matrix(site.scale));
+        ranges.push(start..mesh.vertex_count());
     }
+    bloom.confine(&mut mesh.positions, &ranges, &layout.sites);
 
     // The stem starts at height 0. When flowers hang lower than that, the
     // ground is lower too, and the stem must reach it.
@@ -166,23 +171,6 @@ fn foliage(mesh: &mut Mesh, blades: &[Blade], coarse: bool) {
             petal::generate(&shape)
         });
         mesh.append_transformed(organ, &blade.matrix);
-    }
-}
-
-/// Bounding sphere of an open flower, from a rough model.
-fn measure(flower: &FlowerParams) -> Bloom {
-    let mesh = flower::generate(&flower.with_detail(0.3));
-    let (mut low, mut high, mut radius) = (0.0f32, 0.0f32, 0.0f32);
-    for p in &mesh.positions {
-        low = low.min(p.y);
-        high = high.max(p.y);
-        radius = radius.max(p.x.hypot(p.z));
-    }
-    let half = 0.5 * (high - low);
-    Bloom {
-        height: 0.5 * (high + low),
-        // Flat flowers can stand closer than their diameter.
-        radius: lerp(half.min(radius), half.max(radius), 0.6),
     }
 }
 

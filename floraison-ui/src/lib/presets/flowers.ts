@@ -124,7 +124,7 @@ export const singleFlowers = {
 		flower: build({
 			// The bend of the petals opens from the heart to the edge.
 			petals: [
-				spiral(12, [0.05, 0.3], [2, 16], {
+				spiral(9, [0.05, 0.3], [2, 16], {
 					innerScale: 0.55,
 					scale: 0.82,
 					shape: {
@@ -133,7 +133,7 @@ export const singleFlowers = {
 						base_width: 1,
 						widest: 0.6,
 						tip_sharpness: 0.1,
-						curl: 0.2,
+						curl: 0.1,
 						tip_curl: 0.05,
 						cup: 0.55,
 						color: hex('#c2183c'),

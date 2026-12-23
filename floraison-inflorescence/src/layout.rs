@@ -6,7 +6,7 @@ use floraison_components::PetalParams;
 use floraison_core::curve::attach;
 use floraison_core::reconstruct::reconstruct;
 use floraison_core::{
-    bent_spine, lerp, noise, smoothstep, Bend, Frame, Mat4, Polyline, Quat, Vec3,
+    bent_spine, lerp, noise, smoothstep, Bend, Frame, Mat4, Mesh, Polyline, Quat, Vec3,
 };
 use std::f32::consts::{PI, TAU};
 
@@ -48,13 +48,15 @@ pub struct Layout<'a> {
     pub stems: Vec<Stem>,
     pub sites: Vec<Site>,
     pub foliage: Vec<Blade<'a>>,
+    /// Trunk and limbs of a tree.
+    pub wood: Mesh,
 }
 
 /// Compute the structure for `params`, with the stem base at the origin.
 ///
 /// `bloom` is the size of an open flower. With it, flowers make room for each
 /// other.
-pub fn layout(params: &InflorescenceParams, bloom: Option<Bloom>) -> Layout<'_> {
+pub fn layout<'a>(params: &'a InflorescenceParams, bloom: Option<&Bloom>) -> Layout<'a> {
     let mut out = Layout::default();
     let root = Site {
         frame: Frame::IDENTITY,
