@@ -40,9 +40,6 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-      - name: Check compilation
-        run: cargo check --workspace --all-targets --all-features
-
       - name: Run tests
         run: cargo test --workspace --all-features
 
@@ -74,9 +71,7 @@ jobs:
             ${{ runner.os }}-cargo-
 
       - name: Build WASM
-        run: |
-          cd floraison-wasm
-          wasm-pack build --target web --out-dir ../floraison-ui/src/lib/wasm --out-name floraison
+        run: npm run build:wasm
 
       - name: Upload WASM artifacts
         uses: actions/upload-artifact@v4

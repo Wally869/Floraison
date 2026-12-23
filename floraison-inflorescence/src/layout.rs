@@ -1,11 +1,10 @@
 //! Structure of an inflorescence, without any flower geometry.
 
-use crate::foliage::avoid_flowers;
-use crate::foliage::{Base, Clasp, Leaflets, Petiole};
+use crate::foliage::{avoid_flowers, Base, Clasp, Leaflets, Petiole};
 use crate::spacing::Blooms;
 use crate::{InflorescenceParams, Pattern, RingParams};
 use floraison_components::PetalParams;
-use floraison_core::curve::attach;
+use floraison_core::curve::{attach, bezier};
 use floraison_core::reconstruct::reconstruct;
 use floraison_core::{
     bent_spine, lerp, noise, smoothstep, Bend, Frame, Mat4, Mesh, Polyline, Quat, Surface, Vec3,
@@ -286,10 +285,7 @@ impl<'a> Builder<'a, '_> {
             let tilt = leaves.angle.to_radians() * (1.0 + self.vary(0.55));
             frame.rotation *= attach(azimuth, tilt);
             let size = 1.0 + self.vary(0.45);
-            // The leaf starts at the surface of the stem.
-            let out = frame.rotation * (Vec3::Y - Vec3::Z);
-            let out = (out - clasp.axis * out.dot(clasp.axis)).normalize_or_zero();
-            frame.position += out * radius;
+            frame.position = clasp.surface(frame.rotation);
             let scale = lerp(1.0, leaves.top_scale, t) * self.root.scale * size;
             let (width, color) = (self.params.stem_width, self.params.stem_color);
             self.out.foliage.push(Blade {
@@ -449,35 +445,33 @@ impl<'a> Builder<'a, '_> {
 
     /// `radius` is that of the stem at `base`. 0 = the end of a stem.
     fn bract(&mut self, base: &Frame, azimuth: f32, tilt: f32, size: f32, radius: f32) {
-        if let Some(shape) = &self.params.bract {
-            // Just below the branch that it carries.
-            let rotation = base.rotation * attach(azimuth, tilt + 0.25);
-            let axis = base.direction();
-            let out = rotation * (Vec3::Y - Vec3::Z);
-            let out = (out - axis * out.dot(axis)).normalize_or_zero();
-            let frame = Frame {
-                position: base.position + out * radius,
-                rotation,
-            };
-            self.draws += 1;
-            self.out.foliage.push(Blade {
-                shape,
-                matrix: frame.matrix(size * self.root.scale),
-                variant: self.draws,
-                leaflets: Leaflets::default(),
-                base: if radius > 0.0 {
-                    let clasp = Clasp {
-                        center: base.position,
-                        axis: base.direction(),
-                        radius,
-                    };
-                    Base::Clasp(clasp, f32::INFINITY)
-                } else {
-                    Base::Free
-                },
-                node: None,
-            });
-        }
+        let Some(shape) = &self.params.bract else {
+            return;
+        };
+        let clasp = Clasp {
+            center: base.position,
+            axis: base.direction(),
+            radius,
+        };
+        // Just below the branch that it carries.
+        let rotation = base.rotation * attach(azimuth, tilt + 0.25);
+        let frame = Frame {
+            position: clasp.surface(rotation),
+            rotation,
+        };
+        self.draws += 1;
+        self.out.foliage.push(Blade {
+            shape,
+            matrix: frame.matrix(size * self.root.scale),
+            variant: self.draws,
+            leaflets: Leaflets::default(),
+            base: if radius > 0.0 {
+                Base::Clasp(clasp, f32::INFINITY)
+            } else {
+                Base::Free
+            },
+            node: None,
+        });
     }
 
     /// Returns the axis and where the first branch is on it.
@@ -652,15 +646,13 @@ impl<'a> Builder<'a, '_> {
             };
         }
         let steps = if self.nesting > 0 { 5 } else { 14 };
+        let pull = 0.36 * length;
+        let controls = [a, a + d * pull, end - direction * pull, end];
         let points: Vec<Vec3> = (0..=steps)
             .map(|i| {
                 let t = i as f32 / steps as f32;
                 let s = 1.0 - t;
-                // Cubic Bezier curve.
-                let b = a + d * (length * 0.36);
-                let c = end - direction * (length * 0.36);
-                let p = a * s * s * s + (b * s + c * t) * 3.0 * s * t + end * t * t * t;
-                p + (wander[0] * s + wander[1] * t) * (0.5 * length * s * t)
+                bezier(controls, t) + (wander[0] * s + wander[1] * t) * (0.5 * length * s * t)
             })
             .collect();
         let radius = self.stalk_radius(length, 0.5);
@@ -769,7 +761,6 @@ impl<'a> Builder<'a, '_> {
     }
 }
 
-/// The part of `d` that is perpendicular to `up`, as a unit vector.
 /// Turn an azimuth toward the front of the axis (+Z).
 fn to_one_side(azimuth: f32, amount: f32) -> f32 {
     let front = PI / 2.0;
@@ -777,6 +768,7 @@ fn to_one_side(azimuth: f32, amount: f32) -> f32 {
     front + from_front * (1.0 - amount.clamp(0.0, 1.0))
 }
 
+/// The part of `d` that is perpendicular to `up`, as a unit vector.
 fn across(d: Vec3, up: Vec3) -> Vec3 {
     (d - up * d.dot(up)).normalize_or(up.any_orthonormal_vector())
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { viewerSettings as settings } from '$lib/state.svelte';
+	import Check from './Check.svelte';
 	import ColorPicker from './ColorPicker.svelte';
 	import SunPad from './SunPad.svelte';
 	import Slider from './Slider.svelte';
@@ -61,16 +62,10 @@
 			class="max-h-[calc(100dvh-10rem)] w-64 overflow-y-auto rounded-lg border border-black/10 bg-white/95 p-4 text-xs text-gray-600 shadow"
 		>
 			{#each toggles as [key, label] (key)}
-				<label class="my-1.5 flex items-center gap-2">
-					<input type="checkbox" class="accent-rose-700" bind:checked={settings[key]} />
-					{label}
-				</label>
+				<Check {label} bind:checked={settings[key]} />
 			{/each}
 			{#if settings.style === 'realistic'}
-				<label class="my-1.5 flex items-center gap-2">
-					<input type="checkbox" class="accent-rose-700" bind:checked={settings.garden} />
-					Garden background
-				</label>
+				<Check label="Garden background" bind:checked={settings.garden} />
 				<Slider label="Depth blur" min={0} max={1} step={0.05} bind:value={settings.depthBlur} />
 			{/if}
 			{#each colors as [key, label] (key)}

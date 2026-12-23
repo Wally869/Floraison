@@ -15,7 +15,8 @@ use floraison_components::PetalParams;
 use floraison_core::curve::attach;
 use floraison_core::skin::{skin, Limb};
 use floraison_core::{
-    lerp, noise, noise3, smoothstep, Frame, Polyline, Quat, Surface, Vec3, GOLDEN_ANGLE,
+    catmull_rom, lerp, noise, noise3, smoothstep, Frame, Polyline, Quat, Surface, Vec3,
+    GOLDEN_ANGLE,
 };
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
@@ -50,7 +51,7 @@ impl Crown {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct TreeParams {
     pub crown: Crown,
     /// Total height.
@@ -222,32 +223,30 @@ impl TreeParams {
         let step = 0.45 * spacing;
         let (influence, kill) = (4.5 * spacing, 0.95 * spacing);
 
-        let mut points = self.attractors();
+        let points = self.attractors();
         let mut nodes = self.trunks(&points, step, influence, &mut random);
 
-        // Nearest node of each point. Updated only with the new nodes.
-        let mut nearest = vec![(f32::MAX, 0usize); points.len()];
+        // Each point with the squared distance and the index of its nearest
+        // node. Updated only with the new nodes.
+        let mut points: Vec<(Vec3, f32, usize)> =
+            points.into_iter().map(|p| (p, f32::MAX, 0)).collect();
         let mut fresh = 0;
         for _ in 0..400 {
-            for (point, best) in points.iter().zip(&mut nearest) {
+            for (point, distance, nearest) in &mut points {
                 for (i, node) in nodes.iter().enumerate().skip(fresh) {
                     let d = node.position.distance_squared(*point);
-                    if d < best.0 {
-                        *best = (d, i);
+                    if d < *distance {
+                        (*distance, *nearest) = (d, i);
                     }
                 }
             }
             fresh = nodes.len();
-            let keep: Vec<bool> = nearest.iter().map(|n| n.0 > kill * kill).collect();
-            let mut it = keep.iter();
-            points.retain(|_| *it.next().unwrap());
-            let mut it = keep.iter();
-            nearest.retain(|_| *it.next().unwrap());
+            points.retain(|(_, d, _)| *d > kill * kill);
 
             let mut pull = vec![Vec3::ZERO; nodes.len()];
-            for (point, &(d, i)) in points.iter().zip(&nearest) {
+            for &(point, d, i) in &points {
                 if d < influence * influence {
-                    pull[i] += (*point - nodes[i].position).normalize_or_zero();
+                    pull[i] += (point - nodes[i].position).normalize_or_zero();
                 }
             }
             for (i, pull) in pull.into_iter().enumerate() {
@@ -364,13 +363,6 @@ impl TreeParams {
             .map(|n| self.twig_width * n.powf(power))
             .collect()
     }
-}
-
-/// Point on the curve through `p[1]` and `p[2]`.
-fn catmull_rom(p: [Vec3; 4], t: f32) -> Vec3 {
-    let (a, b) = (0.5 * (p[2] - p[0]), 0.5 * (p[3] - p[1]));
-    let d = p[1] - p[2];
-    p[1] + t * (a + t * (-3.0 * d - 2.0 * a - b + t * (2.0 * d + a + b)))
 }
 
 /// Smaller branch angles, as in the paper, and softer bends.
@@ -620,7 +612,7 @@ pub(crate) fn layout_tree<'a>(
     let mut flowers = Space::new(1.5 * radius);
 
     let mut random = tree.random(3);
-    let wanted = tree.blossoms.min(3000);
+    let wanted = tree.blossoms.min(MAX_SITES as u32);
     let mut placed = 0;
     for (position, branch, outward) in skeleton.places(tree, wanted * TRIES, &mut random) {
         if placed >= wanted || out.sites.len() >= MAX_SITES {

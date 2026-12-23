@@ -4,6 +4,7 @@
 	 * browser closes a popover after a click anywhere else, or after Escape.
 	 */
 	import { hexToRgb, hsvToRgb, rgbToHex, rgbToHsv } from '$lib/utils/colors';
+	import { isDrag, placeIn } from '$lib/utils/pointer';
 
 	interface Props {
 		label: string;
@@ -45,10 +46,9 @@
 	const clamp = (x: number) => Math.min(Math.max(x, 0), 1);
 
 	function pick(e: PointerEvent & { currentTarget: HTMLElement }) {
-		if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId);
-		else if (!e.buttons) return;
-		const r = e.currentTarget.getBoundingClientRect();
-		set([hsv[0], clamp((e.clientX - r.left) / r.width), 1 - clamp((e.clientY - r.top) / r.height)]);
+		if (!isDrag(e)) return;
+		const [x, y] = placeIn(e.currentTarget, e).map(clamp);
+		set([hsv[0], x, 1 - y]);
 	}
 
 	function nudge(e: KeyboardEvent) {

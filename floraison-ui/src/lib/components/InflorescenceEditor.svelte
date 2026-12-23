@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { camera } from '$lib/state.svelte';
 	import {
 		ageFields,
 		layerFields,
@@ -20,8 +19,10 @@
 		type FlowerParams,
 		type InflorescenceParams
 	} from '$lib/params';
-	import { copy } from '$lib/state.svelte';
+	import { camera, copy } from '$lib/state.svelte';
 	import AxisSketch from './AxisSketch.svelte';
+	import Check from './Check.svelte';
+	import Choice from './Choice.svelte';
 	import Fields from './Fields.svelte';
 	import Self from './InflorescenceEditor.svelte';
 	import Section from './Section.svelte';
@@ -43,23 +44,13 @@
 	});
 </script>
 
-<label class="my-1.5 flex items-center justify-between text-xs text-gray-600">
-	Pattern
-	<select class="rounded border border-gray-300 px-1 py-0.5" bind:value={params.pattern}>
-		{#each Object.entries(patternNames) as [id, name] (id)}
-			<option value={id}>{name}</option>
-		{/each}
-	</select>
-</label>
+<Choice label="Pattern" names={patternNames} bind:value={params.pattern} />
 {#if level === 0}
 	<Fields target={params} fields={ageFields} />
-	<label class="my-1.5 flex items-center justify-between text-xs text-gray-600">
-		Top flowers open first
-		<input type="checkbox" bind:checked={params.top_first} />
-	</label>
-{/if}
-{#if level === 0 && (params.sub || params.rings.length)}
-	<p class="my-1.5 text-[11px] text-gray-500">{total}</p>
+	<Check label="Top flowers open first" bind:checked={params.top_first} />
+	{#if params.sub || params.rings.length}
+		<p class="my-1.5 text-[11px] text-gray-500">{total}</p>
+	{/if}
 {/if}
 <Fields target={params} fields={layerFields(params.pattern, level, params.sub !== null)} />
 
@@ -82,15 +73,10 @@
 {#each params.rings as ring, i (ring)}
 	<Section title={params.rings.length > 1 ? `Ring of flowers ${i + 1}` : 'Ring of flowers'} open>
 		<Fields target={ring} fields={ringFields} />
-		<label class="my-1.5 flex items-center justify-between text-xs text-gray-600">
-			Different flower
-			<input
-				type="checkbox"
-				class="accent-rose-700"
-				checked={ring.flower !== null}
-				onchange={(e) => (ring.flower = e.currentTarget.checked ? copy(flower) : null)}
-			/>
-		</label>
+		<Check
+			label="Different flower"
+			bind:checked={() => ring.flower !== null, (on) => (ring.flower = on ? copy(flower) : null)}
+		/>
 		{#if ring.flower}
 			<p class="text-[11px] text-gray-500">
 				To change it, select “Ring” in the list of flowers at the top.

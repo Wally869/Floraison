@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct PistilParams {
     /// Length from the receptacle to the stigma.
     pub length: f32,

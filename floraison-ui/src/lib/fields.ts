@@ -161,6 +161,19 @@ export const jitterFields: Field<Jitter>[] = [
 	j('seed', 'Seed', 1, 9999, 1)
 ];
 
+/** Fields that the leaves of a stem and of a tree both have. */
+const compoundLeaf = [
+	range<LeafParams & TreeParams>()('petiole', 'Leaf stalk', 0, 1.5, 0.01, {
+		hint: 'Length compared to the blade. 0 = the blade starts on the stem'
+	}),
+	range<LeafParams & TreeParams>()('leaflets', 'Leaflets', 1, 31, 1, {
+		hint: '1 = simple leaf. Needs a leaf stalk'
+	}),
+	range<LeafParams & TreeParams>()('leaflet_fan', 'Leaflet fan', 0, 1, 0.01, {
+		hint: '0 = like a feather, 1 = like a hand'
+	})
+];
+
 const l = range<LeafParams>();
 export const leafFields: Field<LeafParams>[] = [
 	l('count', 'Count', 1, 40, 1),
@@ -170,11 +183,7 @@ export const leafFields: Field<LeafParams>[] = [
 	l('angle', 'Down angle', 0, 150, 1, { unit: '°' }),
 	l('rotation_angle', 'Rotation angle', 0, 360, 0.5, { unit: '°' }),
 	l('top_scale', 'Size at the top', 0.1, 2),
-	l('petiole', 'Leaf stalk', 0, 1.5, 0.01, {
-		hint: 'Length compared to the blade. 0 = the blade starts on the stem'
-	}),
-	l('leaflets', 'Leaflets', 1, 31, 1, { hint: '1 = simple leaf. Needs a leaf stalk' }),
-	l('leaflet_fan', 'Leaflet fan', 0, 1, 0.01, { hint: '0 = like a feather, 1 = like a hand' })
+	...(compoundLeaf as Field<LeafParams>[])
 ];
 
 const n = range<InflorescenceParams>();
@@ -207,7 +216,7 @@ const cyme = [
 ];
 
 /** The parameters that have an effect for each pattern (paper figure 13). */
-export const patternFields: Record<Pattern, Field<InflorescenceParams>[]> = {
+const patternFields: Record<Pattern, Field<InflorescenceParams>[]> = {
 	Solitary: [n('flower_size_top', 'Flower size', 0.05, 2)],
 	Raceme: [
 		...racemose,
@@ -324,7 +333,7 @@ export const naturalFields: Field<InflorescenceParams>[] = [
 ];
 
 const w = range<TreeParams>();
-export const treeFields: Field<TreeParams>[] = [
+export const branchFields: Field<TreeParams>[] = [
 	w('height', 'Height', 6, 50, 0.5),
 	w('crown_radius', 'Crown radius', 2, 25, 0.5),
 	w('trunk', 'Bare trunk', 0, 0.8, 0.01, { hint: 'Fraction of the height' }),
@@ -337,12 +346,18 @@ export const treeFields: Field<TreeParams>[] = [
 	w('twig_width', 'Twig width', 0.02, 0.2),
 	color<TreeParams>()('bark_color', 'Bark color')
 ];
-export const blossomFields: Field<TreeParams>[] = [
+/** The ones that are always visible. */
+export const treeFields: Field<TreeParams>[] = [
+	w('seed', 'Seed', 1, 9999, 1),
 	w('blossoms', 'Blossoms', 0, 1200, 5, { hint: 'Flowers, or inflorescences if enabled' }),
 	w('blossom_size', 'Blossom size', 0.05, 1.5),
 	w('blossom_tropism', 'Blossom direction', -1, 1, 0.01, { hint: '-1 = hang, +1 = stand up' }),
 	w('bloom', 'Bloom', 0, 1, 0.01, { hint: '0 = all buds, 1 = all open' }),
 	w('fallen_petals', 'Fallen petals', 0, 1000, 10)
+];
+export const treeLeafFields: Field<TreeParams>[] = [
+	w('leaf_count', 'Count', 0, 3000, 10),
+	...(compoundLeaf as Field<TreeParams>[])
 ];
 export const crownNames: Record<Crown, string> = {
 	Round: 'Round',

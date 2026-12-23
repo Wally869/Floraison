@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct StamenParams {
     pub filament_length: f32,
     pub filament_radius: f32,
@@ -58,6 +58,11 @@ impl StamenParams {
         bent_spine(self.filament_length, &bend, spine_steps(&bend))
     }
 
+    /// Radius of the filament at `t`, 0 = base, 1 = tip.
+    fn radius_at(&self, t: f32) -> f32 {
+        self.filament_radius * (1.0 - 0.4 * t)
+    }
+
     fn has_anther(&self) -> bool {
         self.anther_length > 0.0 && self.anther_width > 0.0
     }
@@ -71,7 +76,7 @@ impl StamenParams {
     /// Rough shape, to find contacts.
     pub(crate) fn capsules(&self) -> Vec<Capsule> {
         let spine = self.spine();
-        let mut parts = Capsule::chain(&spine, |t| self.filament_radius * (1.0 - 0.4 * t));
+        let mut parts = Capsule::chain(&spine, |t| self.radius_at(t));
         if self.has_anther() {
             let pose = self.anther_pose(&spine);
             parts.push(Capsule::ellipsoid(
@@ -89,14 +94,12 @@ impl StamenParams {
 pub fn generate(params: &StamenParams) -> Mesh {
     let segments = params.segments.clamp(3, 24) as usize;
     let spine = params.spine();
-    let mut mesh = Mesh::tube(&spine, segments, params.color, |t| {
-        params.filament_radius * (1.0 - 0.4 * t)
-    })
-    // The filament is pale at the base and takes the color of the anther.
-    .shaded(|uv, color| {
-        let pale = color.lerp(Vec3::ONE, 0.25 * (1.0 - smoothstep(uv.y / 0.5)));
-        pale.lerp(params.anther_color, 0.35 * smoothstep((uv.y - 0.6) / 0.4))
-    });
+    let mut mesh = Mesh::tube(&spine, segments, params.color, |t| params.radius_at(t))
+        // The filament is pale at the base and takes the color of the anther.
+        .shaded(|uv, color| {
+            let pale = color.lerp(Vec3::ONE, 0.25 * (1.0 - smoothstep(uv.y / 0.5)));
+            pale.lerp(params.anther_color, 0.35 * smoothstep((uv.y - 0.6) / 0.4))
+        });
     if params.has_anther() {
         let radii = 0.5
             * Vec3::new(

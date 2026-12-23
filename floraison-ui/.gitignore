@@ -8,14 +8,8 @@ node_modules
 /.svelte-kit
 /build
 
-# WASM generated files (keep TypeScript source files)
-/src/lib/wasm/*.js
-/src/lib/wasm/*.wasm
-/src/lib/wasm/*.d.ts
-/src/lib/wasm/package.json
-!/src/lib/wasm/loader.ts
-!/src/lib/wasm/types.ts
-!/src/lib/wasm/README.md
+# Made by wasm-pack
+/src/lib/wasm
 
 # OS
 .DS_Store

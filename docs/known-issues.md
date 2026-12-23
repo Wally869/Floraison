@@ -20,43 +20,4 @@ Racemose patterns open from the bottom or the edge, or from the top with **Top f
 
 A compound leaf has one level of leaflets. Leaves that are divided two or three times (astilbe, bugbane, Queen Anne’s lace) use an approximation. Lobed leaves use one too.
 
----
-
-## Fixed Issues
-
-### Stamen Orientation (Fixed 2025-10-01)
-
-**Status:** FIXED in Epic 8
-**Issue:** Stamens were following receptacle surface normal instead of being tiltable from upright to spreading.
-
-**Root Cause:** Orientation logic started with surface normal and applied tilt, rather than starting upright.
-
-**Fix:** Rewrote stamen/pistil orientation in `assembly.rs`:
-- Start with upright orientation (pointing along +Y axis)
-- Rotate around azimuthal tangent by `tilt_angle`
-- 0° = upright (parallel to pistil)
-- 90° = spreading horizontally outward
-
-**File:** `floraison-components/src/assembly.rs:231-270`
-
----
-
-### Pistil Orientation (Fixed 2025-10-01)
-
-**Status:** FIXED in Epic 8
-**Issue:** Central pistil oriented perpendicular to receptacle surface instead of pointing straight up.
-
-**Fix:** Added special case for pistils at center (radius ≈ 0) to use identity rotation.
-
-**File:** `floraison-components/src/assembly.rs:212-220`
-
----
-
-### Corrected in December 2026
-
-- Gap between petals and receptacle
-- Inverted `tip_sharpness`
-- Vertex colors not shown or too pale
-- Curved pistils and stamens not available in the UI
-
-See [AUDIT.md](AUDIT.md) for the full list.
+See [AUDIT.md](AUDIT.md) for the issues that are corrected.

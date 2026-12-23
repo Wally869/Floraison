@@ -1,5 +1,6 @@
 //! Receptacle: the surface of revolution that carries all organs.
 
+use floraison_core::curve::bezier;
 use floraison_core::mesh::unit_ring;
 use floraison_core::{lerp, noise, smoothstep, Mesh, Profile, Surface, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -9,7 +10,7 @@ const SIDE_SAMPLES: usize = 10;
 const DOME_SAMPLES: usize = 6;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct ReceptacleParams {
     /// Height of the side wall.
     pub height: f32,
@@ -61,14 +62,7 @@ impl ReceptacleParams {
             ),
             Vec2::new(self.base_radius, 0.0),
         ];
-        let side = (0..=SIDE_SAMPLES).map(|i| {
-            let t = i as f32 / SIDE_SAMPLES as f32;
-            let s = 1.0 - t;
-            controls[0] * (s * s * s)
-                + controls[1] * (3.0 * s * s * t)
-                + controls[2] * (3.0 * s * t * t)
-                + controls[3] * (t * t * t)
-        });
+        let side = (0..=SIDE_SAMPLES).map(|i| bezier(controls, i as f32 / SIDE_SAMPLES as f32));
         Profile::new(dome.chain(side).collect())
     }
 }
@@ -82,11 +76,10 @@ pub fn generate(params: &ReceptacleParams) -> Mesh {
         // The rows follow the detail too.
         let step = if segments < 6 { 5 } else { 3 };
         let last = points.len() - 1;
-        let mut i = 0;
-        points.retain(|_| {
-            i += 1;
-            (i - 1) % step == 0 || i - 1 == last
-        });
+        points = (0..=last)
+            .filter(|i| i % step == 0 || *i == last)
+            .map(|i| points[i])
+            .collect();
     }
     let rows = points.len() - 1;
     let ring = unit_ring(segments);

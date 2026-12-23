@@ -5,6 +5,7 @@
 //! uses a stroke `x(y)`. Here the parameter is the length along the stroke, so
 //! that it can also go down.
 
+use crate::curve::locate;
 use crate::{Vec2, Vec3};
 
 /// Width of the smoothing filter as a fraction of the stroke. The curvature of
@@ -106,9 +107,8 @@ fn resample(stroke: &[Vec2], count: usize) -> Vec<Vec2> {
     (0..count)
         .map(|i| {
             let s = length * i as f32 / (count - 1) as f32;
-            let k = arc.partition_point(|a| *a < s).clamp(1, stroke.len() - 1);
-            let span = (arc[k] - arc[k - 1]).max(1e-9);
-            stroke[k - 1].lerp(stroke[k], ((s - arc[k - 1]) / span).min(1.0))
+            let (k, t) = locate(&arc, s);
+            stroke[k].lerp(stroke[k + 1], t.min(1.0))
         })
         .collect()
 }

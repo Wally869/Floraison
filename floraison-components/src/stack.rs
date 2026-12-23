@@ -39,6 +39,13 @@ impl Sheet {
     }
 }
 
+/// Azimuth, distance and angle from the axis (+Y).
+pub(crate) fn polar(d: Vec3) -> (f32, f32, f32) {
+    let distance = d.length();
+    let angle = (d.y / distance.max(1e-6)).clamp(-1.0, 1.0).acos();
+    (d.z.atan2(d.x), distance, angle)
+}
+
 /// Largest angle from the axis by azimuth and distance.
 pub struct Stack {
     center: Vec3,
@@ -56,12 +63,8 @@ impl Stack {
         }
     }
 
-    /// Azimuth, distance and angle from the axis.
     fn polar(&self, p: Vec3) -> (f32, f32, f32) {
-        let d = p - self.center;
-        let distance = d.length();
-        let angle = (d.y / distance.max(1e-6)).clamp(-1.0, 1.0).acos();
-        (d.z.atan2(d.x), distance, angle)
+        polar(p - self.center)
     }
 
     fn position(&self, azimuth: f32, distance: f32, angle: f32) -> Vec3 {

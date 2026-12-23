@@ -34,6 +34,12 @@
 	const model = $derived(Math.min(selected, models.length - 1));
 	const flower = $derived(models[model]);
 	const diagram = $derived(flower.diagram);
+	const organs = $derived([
+		{ title: 'Petal', whorls: diagram.petal_whorls, shape: flower.petal },
+		{ title: 'Sepal', whorls: diagram.sepal_whorls, shape: flower.sepal },
+		{ title: 'Stamen', whorls: diagram.stamen_whorls },
+		{ title: 'Pistil', whorls: diagram.pistil_whorls }
+	]);
 
 	const button =
 		'flex-1 rounded border border-gray-300 bg-white px-2 py-1 text-sm hover:bg-gray-100 disabled:opacity-40';
@@ -155,18 +161,11 @@
 	<Section title="Floral diagram" open>
 		<FloralDiagram {flower} />
 		<p class="text-center text-[11px] text-gray-500">Drag an organ to move its whorl</p>
-		<Section title="Petal whorls">
-			<WhorlList title="Petal" whorls={diagram.petal_whorls} shape={flower.petal} />
-		</Section>
-		<Section title="Sepal whorls">
-			<WhorlList title="Sepal" whorls={diagram.sepal_whorls} shape={flower.sepal} />
-		</Section>
-		<Section title="Stamen whorls">
-			<WhorlList title="Stamen" whorls={diagram.stamen_whorls} />
-		</Section>
-		<Section title="Pistil whorls">
-			<WhorlList title="Pistil" whorls={diagram.pistil_whorls} />
-		</Section>
+		{#each organs as { title, whorls, shape } (title)}
+			<Section title="{title} whorls">
+				<WhorlList {title} {whorls} {shape} />
+			</Section>
+		{/each}
 		<Section title="Irregularity">
 			<Fields target={diagram.jitter} fields={jitterFields} />
 		</Section>

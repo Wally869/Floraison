@@ -5,6 +5,7 @@
 //! that goes through a petal turns back to the inside of the flower. If that is
 //! not sufficient, it becomes shorter.
 
+use crate::stack::polar;
 use floraison_core::{Frame, Mat4, Mesh, Quat, Vec3};
 use std::f32::consts::TAU;
 
@@ -96,6 +97,11 @@ impl Organ {
         }
     }
 
+    /// Pistils are stiff, and stamens are not.
+    fn is_pistil(&self) -> bool {
+        self.mobility < 1.0
+    }
+
     fn base(&self) -> Vec3 {
         self.matrix.w_axis.truncate()
     }
@@ -155,10 +161,10 @@ fn nearest(p: &Capsule, q: &Capsule) -> (Vec3, Vec3) {
 fn clear_pistils(organs: &mut [Organ]) {
     let pistils: Vec<(Vec3, f32)> = organs
         .iter()
-        .filter(|o| o.mobility < 1.0)
+        .filter(|o| o.is_pistil())
         .map(|o| (o.base(), o.parts[0].radius))
         .collect();
-    for organ in organs.iter_mut().filter(|o| o.mobility >= 1.0) {
+    for organ in organs.iter_mut().filter(|o| !o.is_pistil()) {
         let radius = organ.parts[0].radius;
         for (base, r) in &pistils {
             let mut apart = organ.base() - *base;
@@ -242,7 +248,7 @@ pub(crate) fn separate(organs: &mut [Organ], petals: &Mesh) {
         if arm > 0.7 * radii {
             let free = (p.distance(q) / radii).max(MIN_WIDTH);
             for k in [i, j] {
-                if organs[k].mobility >= 1.0 {
+                if !organs[k].is_pistil() {
                     width[k] = width[k].min(free);
                 }
             }
@@ -372,10 +378,7 @@ impl Walls {
     }
 
     fn polar(&self, p: Vec3) -> (f32, f32, f32) {
-        let d = p - self.center;
-        let distance = d.length();
-        let angle = (d.y / distance.max(1e-6)).clamp(-1.0, 1.0).acos();
-        (d.z.atan2(d.x), distance, angle)
+        polar(p - self.center)
     }
 
     fn cell(&self, azimuth: f32, distance: f32) -> Option<usize> {

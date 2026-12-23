@@ -12,7 +12,7 @@ use floraison_core::{lerp, noise, Mat4, Mesh, Profile, Surface, Vec3};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct FlowerParams {
     pub diagram: FloralDiagram,
     pub receptacle: ReceptacleParams,
@@ -78,7 +78,7 @@ pub fn generate(params: &FlowerParams) -> Mesh {
     let innermost = diagram
         .petal_whorls
         .iter()
-        .map(|w| w.inner_radius.unwrap_or(w.radius).min(w.radius))
+        .map(|w| w.inner().min(w.radius))
         .chain(params.tube.iter().map(|t| t.radius))
         .fold(1.0, f32::min);
     let mut organs = Vec::new();
@@ -136,7 +136,7 @@ fn petals(mesh: &mut Mesh, params: &FlowerParams, profile: &Profile) {
             let salt = 100 * (1 + group as u32) + index as u32;
             let placements = whorl.placements(profile, shape.base_width, jitter, salt);
             let count = placements.len().max(2) - 1;
-            let inner = whorl.inner_radius.unwrap_or(whorl.radius);
+            let inner = whorl.inner();
             for (i, matrix) in placements.iter().enumerate() {
                 seed = seed.wrapping_add(1);
                 let shape = shape.varied(jitter.shape, seed);
@@ -184,32 +184,19 @@ impl FlowerParams {
     fn tint_petals(&mut self, color: Vec3, amount: f32) {
         let own = self.diagram.petal_whorls.iter_mut();
         let shapes = own.filter_map(|w| w.shape.as_mut());
-        for s in shapes.chain([&mut self.petal]) {
-            s.color = s.color.lerp(color, amount);
-            for c in [&mut s.color_base, &mut s.color_edge, &mut s.color_vein] {
-                c.iter_mut().for_each(|c| *c = c.lerp(color, amount));
-            }
-        }
-        if let Some(t) = &mut self.tube {
-            t.color = t.color.lerp(color, amount);
-            t.color_throat = t.color_throat.lerp(color, amount);
+        let petals = shapes.chain([&mut self.petal]);
+        let tube = self.tube.iter_mut().flat_map(TubeParams::colors_mut);
+        for c in petals.flat_map(PetalParams::colors_mut).chain(tube) {
+            *c = c.lerp(color, amount);
         }
     }
 
     /// Apply `f` to each petal-like shape, shared or per whorl.
-    fn for_each_shape(&mut self, mut f: impl FnMut(&mut PetalParams)) {
-        f(&mut self.petal);
-        f(&mut self.sepal);
-        for whorl in self
-            .diagram
-            .petal_whorls
-            .iter_mut()
-            .chain(&mut self.diagram.sepal_whorls)
-        {
-            if let Some(shape) = &mut whorl.shape {
-                f(shape);
-            }
-        }
+    fn for_each_shape(&mut self, f: impl FnMut(&mut PetalParams)) {
+        let d = &mut self.diagram;
+        let whorls = d.petal_whorls.iter_mut().chain(&mut d.sepal_whorls);
+        let own = whorls.filter_map(|w| w.shape.as_mut());
+        own.chain([&mut self.petal, &mut self.sepal]).for_each(f);
     }
 
     /// The same flower at another developmental stage.
@@ -227,11 +214,9 @@ impl FlowerParams {
             let green = Vec3::new(0.5, 0.65, 0.35);
             let (bud, most) = self.color_bud.map_or((green, 0.45), |c| (c, 1.0));
             p.tint_petals(bud, most * (1.0 - o));
-            let sepals = p.diagram.sepal_whorls.iter_mut();
-            for s in sepals
-                .filter_map(|w| w.shape.as_mut())
-                .chain([&mut p.sepal])
-            {
+            let own = p.diagram.sepal_whorls.iter_mut();
+            let own = own.filter_map(|w| w.shape.as_mut());
+            for s in own.chain([&mut p.sepal]) {
                 s.color = s.color.lerp(green, 0.45 * (1.0 - o));
             }
             p.for_each_shape(|s| {
@@ -244,15 +229,16 @@ impl FlowerParams {
                 s.ruffle_amp *= o;
                 s.twist *= o;
             });
-            for whorl in p
-                .diagram
-                .petal_whorls
-                .iter_mut()
-                .chain(&mut p.diagram.sepal_whorls)
-                .chain(&mut p.diagram.stamen_whorls)
-            {
-                whorl.tilt_angle *= lerp(0.08, 1.0, o);
-                whorl.inner_tilt = whorl.inner_tilt.map(|t| t * lerp(0.08, 1.0, o));
+            let d = &mut p.diagram;
+            for whorls in [
+                &mut d.petal_whorls,
+                &mut d.sepal_whorls,
+                &mut d.stamen_whorls,
+            ] {
+                for whorl in whorls {
+                    whorl.tilt_angle *= lerp(0.08, 1.0, o);
+                    whorl.inner_tilt = whorl.inner_tilt.map(|t| t * lerp(0.08, 1.0, o));
+                }
             }
             p.stamen.filament_length *= lerp(0.25, 1.0, o);
             p.stamen.curl *= o;
@@ -278,10 +264,7 @@ impl FlowerParams {
                 s.twist += 25.0 * w;
                 s.ruffle_freq = s.ruffle_freq.max(2.0);
                 s.ruffle_amp += 0.06 * s.width * w;
-                fade(&mut s.color);
-                for c in [&mut s.color_base, &mut s.color_edge, &mut s.color_vein] {
-                    c.iter_mut().for_each(fade);
-                }
+                s.colors_mut().for_each(fade);
             });
             for whorl in &mut p.diagram.petal_whorls {
                 whorl.tilt_angle = lerp(whorl.tilt_angle, 2.2, 0.5 * w);
@@ -291,11 +274,7 @@ impl FlowerParams {
             fade(&mut p.pistil.stigma_color);
             if let Some(t) = &mut p.tube {
                 t.mouth_radius *= lerp(1.0, 0.7, w);
-                fade(&mut t.color);
-                fade(&mut t.color_throat);
-                for c in [&mut t.color_star, &mut t.color_rim, &mut t.color_inside] {
-                    c.iter_mut().for_each(fade);
-                }
+                t.colors_mut().for_each(fade);
             }
         }
         p

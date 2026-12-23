@@ -14,7 +14,7 @@ pub mod profile;
 pub mod reconstruct;
 pub mod skin;
 
-pub use curve::{bent_spine, Bend, Frame, Polyline};
+pub use curve::{bent_spine, catmull_rom, Bend, Frame, Polyline};
 pub use mesh::{Mesh, Surface};
 pub use profile::Profile;
 
