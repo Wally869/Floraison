@@ -9,6 +9,8 @@ export interface MeshArrays {
 	normals: Float32Array;
 	uvs: Float32Array;
 	colors: Float32Array;
+	/** Surface kind of each vertex. */
+	surfaces: Uint8Array;
 	indices: Uint32Array;
 }
 
@@ -27,6 +29,7 @@ self.onmessage = async ({ data }: MessageEvent<string>) => {
 			normals: result.normals(),
 			uvs: result.uvs(),
 			colors: result.colors(),
+			surfaces: result.surfaces(),
 			indices: result.indices()
 		};
 		result.free();

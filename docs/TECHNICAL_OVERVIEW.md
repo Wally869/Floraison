@@ -97,6 +97,7 @@ floraison-core/            Geometry with no botany
 floraison-components/      One flower
   petal.rs tube.rs receptacle.rs stamen.rs pistil.rs
   stack.rs                 Lays each petal over the inner ones
+  inner.rs                 Room for stamens and pistils
   diagram.rs               Whorl to organ transforms (paper §4)
   flower.rs                Assembly, age stages, level of detail
 floraison-inflorescence/   Many flowers
@@ -118,6 +119,8 @@ floraison-ui/src/lib/
   presets/                 Species, written with the short notation of build.ts
   components/              Panel, diagram editor, axis sketch
   three/viewer.ts          Scene, light, camera, PNG and GLB output
+  three/realistic.ts       Realistic style: garden light and refinement
+  three/plantMaterial.ts   Its material
   workers/                 WASM in a worker, latest request wins
   utils/random.ts          Random plants and variation
 ```
@@ -169,6 +172,16 @@ Each stalk is integrated from its direction. It leaves along the axis, turns to 
 1. Each flower is a group of 9 balls on an elastic stalk. Relaxation steps separate the balls, then the stalks bend to follow. This step is off above 800 flowers.
 2. On trees, each blossom and each leaf looks for a free place. If it finds none, it is left out. Thus the counts in the UI are limits.
 3. A wall stands between two flowers that still touch. Petals bend back at the wall. The part near the stalk does not move.
+
+### Stamens and pistils
+
+`inner.rs` treats each organ as a chain of capsules that can turn around its attachment. Organs that touch turn away from each other. Organs that go through a petal turn back to the inside, or become shorter. In dense discs, such as the sunflower, they become thinner.
+
+### Realistic style
+
+The mesh has a surface kind for each vertex (`Surface` in `mesh.rs`): petal, leaf, stem, bark, pollen or smooth. `plantMaterial.ts` extends the physically based material of Three.js. It gives each kind its roughness, sheen and relief, and lets light go through petals and leaves. It keeps no textures.
+
+While the camera moves, there is one pass for each picture. When it stops, `realistic.ts` averages 96 passes. In each one, the sun is at another point of its disc, one other direction of the sky casts shadows, and the camera is at another point of the lens. It is not path tracing: light that bounces between petals is not calculated.
 
 ### Trees
 

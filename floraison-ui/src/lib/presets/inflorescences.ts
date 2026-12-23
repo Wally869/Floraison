@@ -1302,7 +1302,7 @@ export const inflorescences = {
 		group: 'Inflorescences',
 		flower: build({
 			// Feathery heads: long thin styles.
-			stamens: [spiral(16, [0.1, 0.8], [8, 72])],
+			stamens: [spiral(16, [0.1, 0.8], [6, 42])],
 			sepals: [ring(6, 0.7, 14)],
 			stamen: {
 				filament_length: 2.1,

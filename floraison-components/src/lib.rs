@@ -5,6 +5,7 @@
 
 pub mod diagram;
 pub mod flower;
+mod inner;
 pub mod petal;
 pub mod pistil;
 pub mod receptacle;

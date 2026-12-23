@@ -2,6 +2,32 @@
 
 use crate::{Frame, Mat4, Vec2, Vec3};
 
+/// What a surface is made of. The renderer uses it to select the material.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Surface {
+    /// Smooth and moist: filament, pistil, receptacle.
+    #[default]
+    Smooth = 0,
+    Petal = 1,
+    Leaf = 2,
+    Stem = 3,
+    Bark = 4,
+    /// Anthers, covered with grains.
+    Pollen = 5,
+}
+
+impl Surface {
+    /// Leaves, sepals and bracts use the petal model. Green ones are leaves.
+    pub fn of_blade(color: Vec3) -> Self {
+        if color.y > color.x && color.y > color.z {
+            Surface::Leaf
+        } else {
+            Surface::Petal
+        }
+    }
+}
+
 /// Indexed triangle mesh with per-vertex normal, UV and sRGB color.
 ///
 /// Surfaces are single-sided sheets. Render them double-sided.
@@ -11,6 +37,7 @@ pub struct Mesh {
     pub normals: Vec<Vec3>,
     pub uvs: Vec<Vec2>,
     pub colors: Vec<Vec3>,
+    pub surfaces: Vec<Surface>,
     pub indices: Vec<u32>,
 }
 
@@ -33,7 +60,14 @@ impl Mesh {
         self.normals.reserve(other.normals.len() * n);
         self.uvs.reserve(other.uvs.len() * n);
         self.colors.reserve(other.colors.len() * n);
+        self.surfaces.reserve(other.surfaces.len() * n);
         self.indices.reserve(other.indices.len() * n);
+    }
+
+    /// Set the material of the complete mesh.
+    pub fn made_of(mut self, surface: Surface) -> Self {
+        self.surfaces.fill(surface);
+        self
     }
 
     /// Append `other` unchanged.
@@ -43,6 +77,7 @@ impl Mesh {
         self.normals.extend_from_slice(&other.normals);
         self.uvs.extend_from_slice(&other.uvs);
         self.colors.extend_from_slice(&other.colors);
+        self.surfaces.extend_from_slice(&other.surfaces);
         self.indices
             .extend(other.indices.iter().map(|i| i + offset));
     }
@@ -61,6 +96,7 @@ impl Mesh {
         );
         self.uvs.extend_from_slice(&other.uvs);
         self.colors.extend_from_slice(&other.colors);
+        self.surfaces.extend_from_slice(&other.surfaces);
         self.indices
             .extend(other.indices.iter().map(|i| i + offset));
     }
@@ -83,6 +119,7 @@ impl Mesh {
             normals: Vec::with_capacity(count),
             uvs: Vec::with_capacity(count),
             colors: Vec::with_capacity(count),
+            surfaces: vec![Surface::default(); count],
             indices: Vec::with_capacity(cols * rows * 6),
         };
 
@@ -232,6 +269,7 @@ mod tests {
         assert_eq!(mesh.normals.len(), n);
         assert_eq!(mesh.uvs.len(), n);
         assert_eq!(mesh.colors.len(), n);
+        assert_eq!(mesh.surfaces.len(), n);
         assert!(mesh.indices.iter().all(|&i| (i as usize) < n));
         assert!(mesh.positions.iter().all(|p| p.is_finite()));
         assert!(mesh.normals.iter().all(|n| (n.length() - 1.0).abs() < 1e-3));

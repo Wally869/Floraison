@@ -6,7 +6,7 @@ use floraison_components::PetalParams;
 use floraison_core::curve::attach;
 use floraison_core::reconstruct::reconstruct;
 use floraison_core::{
-    bent_spine, lerp, noise, smoothstep, Bend, Frame, Mat4, Mesh, Polyline, Quat, Vec3,
+    bent_spine, lerp, noise, smoothstep, Bend, Frame, Mat4, Mesh, Polyline, Quat, Surface, Vec3,
 };
 use std::f32::consts::{PI, TAU};
 
@@ -21,6 +21,7 @@ pub struct Stem {
     pub frames: Vec<Frame>,
     pub radii: Vec<f32>,
     pub color: Vec3,
+    pub surface: Surface,
 }
 
 /// A place for one flower.
@@ -182,6 +183,7 @@ impl Builder<'_, '_> {
             frames,
             radii,
             color: p.stem_color,
+            surface: Surface::Stem,
         });
         self.leaves(&axis);
         axis
@@ -330,6 +332,7 @@ impl Builder<'_, '_> {
             frames,
             radii,
             color: self.params.stem_color,
+            surface: Surface::Stem,
         });
         Tip {
             frame: Frame::facing(points[points.len() - 1], end),

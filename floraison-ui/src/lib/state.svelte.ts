@@ -110,6 +110,11 @@ class PlantState {
 export const plant = new PlantState();
 
 export interface ViewerSettings {
+	style: 'stylized' | 'realistic';
+	/** Blurred garden behind the plant. Realistic style only. */
+	garden: boolean;
+	/** Depth of field, 0 to 1. Realistic style only. */
+	depthBlur: number;
 	showAxes: boolean;
 	wireframe: boolean;
 	shadows: boolean;
@@ -126,6 +131,9 @@ const isMobile = () =>
 	typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
 
 export const viewerSettings: ViewerSettings = $state({
+	style: 'stylized',
+	garden: true,
+	depthBlur: 0.2,
 	showAxes: false,
 	wireframe: false,
 	shadows: !isMobile(),

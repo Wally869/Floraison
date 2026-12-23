@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import type { ViewerSettings } from '$lib/state.svelte';
+import { RealisticStyle, type RealisticView } from './realistic';
 import type { MeshArrays } from '$lib/workers/generation.worker';
 
 const SCREENSHOT_SIZE = 2048;
@@ -11,6 +12,8 @@ const SCREENSHOT_SIZE = 2048;
 const VIEW_DIRECTION = new THREE.Vector3(0.35, 0.5, 1).normalize();
 /** Space around the model. 1 = its bounding sphere touches the window. */
 const MARGIN = 1.2;
+/** Sunlight is warmer than the light of the sky. */
+const WARM = new THREE.Color(1, 0.93, 0.82);
 const LIGHT_DIRECTION = new THREE.Vector3(0.5, 1, 0.7).normalize();
 
 export class Viewer {
@@ -39,7 +42,16 @@ export class Viewer {
 		side: THREE.DoubleSide,
 		roughness: 0.6
 	});
-	private model = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
+	private model = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(
+		new THREE.BufferGeometry(),
+		this.material
+	);
+	private realistic: RealisticStyle | null = null;
+	private isRealistic = false;
+	private depthBlur = 0;
+	private focus = 0;
+	private refineRequest = 0;
+	private capturing = false;
 	private resizeObserver: ResizeObserver;
 	private frameRequest = 0;
 	/** Distance at which the complete model is visible. 0 = not framed yet. */
@@ -57,7 +69,6 @@ export class Viewer {
 		this.key.castShadow = true;
 		this.key.shadow.mapSize.set(2048, 2048);
 		this.key.shadow.normalBias = 0.03;
-		this.fill.intensity = 0.8;
 		this.ground.receiveShadow = true;
 		this.model.castShadow = true;
 		this.model.receiveShadow = true;
@@ -85,16 +96,68 @@ export class Viewer {
 			this.frameRequest = 0;
 			// With damping, this sends "change" until the motion stops.
 			this.controls.update();
-			this.renderer.render(this.scene, this.camera);
+			this.render();
 		});
 	};
 
+	/** One picture without refinement. */
+	private draw() {
+		cancelAnimationFrame(this.refineRequest);
+		if (this.realistic && this.isRealistic) this.realistic.renderDraft(this.realisticView);
+		else this.renderer.render(this.scene, this.camera);
+	}
+
+	private render() {
+		// The canvas has the size of the file at this time.
+		if (this.capturing) return;
+		this.draw();
+		if (!this.isRealistic) return;
+		this.focus = 0;
+		const refine = () => {
+			this.focus ||= this.findFocus();
+			if (this.realistic?.refine(this.realisticView)) {
+				this.refineRequest = requestAnimationFrame(refine);
+			}
+		};
+		// A call to `render` stops the refinement, so it waits for a still camera.
+		this.refineRequest = requestAnimationFrame(refine);
+	}
+
+	/** Distance to the part of the plant in the middle of the picture. */
+	private findFocus(): number {
+		const ray = new THREE.Raycaster();
+		// The middle can be a gap between two petals.
+		const places = [0, 0.08, -0.08].flatMap((x) => [0, 0.08, -0.08].map((y) => [x, y]));
+		for (const [x, y] of places) {
+			ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
+			const hit = ray.intersectObject(this.model)[0];
+			if (hit) return hit.distance;
+		}
+		return this.camera.position.distanceTo(this.controls.target);
+	}
+
+	private get realisticView(): RealisticView {
+		return {
+			scene: this.scene,
+			camera: this.camera,
+			sun: this.key,
+			focus: this.focus,
+			depthBlur: this.depthBlur,
+			skyIntensity: this.scene.environmentIntensity
+		};
+	}
+
+	private setSize(width: number, height: number) {
+		this.renderer.setSize(width, height, false);
+		this.realistic?.resize();
+		this.camera.aspect = width / height;
+		this.camera.updateProjectionMatrix();
+	}
+
 	private resize() {
 		const { clientWidth, clientHeight } = this.canvas.parentElement ?? this.canvas;
-		if (!clientWidth || !clientHeight) return;
-		this.renderer.setSize(clientWidth, clientHeight, false);
-		this.camera.aspect = clientWidth / clientHeight;
-		this.camera.updateProjectionMatrix();
+		if (!clientWidth || !clientHeight || this.capturing) return;
+		this.setSize(clientWidth, clientHeight);
 		this.invalidate();
 	}
 
@@ -104,6 +167,7 @@ export class Viewer {
 		geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
 		geometry.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2));
 		geometry.setAttribute('color', new THREE.BufferAttribute(mesh.colors, 3));
+		geometry.setAttribute('surface', new THREE.BufferAttribute(mesh.surfaces, 1));
 		geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
 		geometry.computeBoundingBox();
 		geometry.computeBoundingSphere();
@@ -140,6 +204,9 @@ export class Viewer {
 		shadow.far = radius * 6;
 		shadow.updateProjectionMatrix();
 
+		this.setShadowBias();
+		this.realistic?.material.setModelRadius(radius);
+
 		const floor = this.model.geometry.boundingBox?.min.y ?? 0;
 		this.ground.position.set(center.x, floor, center.z);
 		this.ground.scale.setScalar(radius * 8);
@@ -172,56 +239,105 @@ export class Viewer {
 	}
 
 	applySettings(s: ViewerSettings) {
-		this.scene.background = new THREE.Color(s.backgroundColor);
+		this.setStyle(s);
 		this.hemisphere.color.set(s.skyColor);
 		this.hemisphere.groundColor.set(s.groundColor);
-		this.hemisphere.intensity = s.ambientIntensity;
+		// The garden light replaces these two in the realistic style.
+		this.hemisphere.intensity = this.isRealistic ? 0 : s.ambientIntensity;
+		this.fill.intensity = this.isRealistic ? 0 : 0.8;
 		this.key.color.set(s.directionalColor);
-		this.key.intensity = s.directionalIntensity;
+		if (this.isRealistic) this.key.color.multiply(WARM);
+		this.key.intensity = s.directionalIntensity * (this.isRealistic ? 1.35 : 1);
 		this.renderer.toneMappingExposure = s.exposure;
 		this.axes.visible = s.showAxes;
 		this.material.wireframe = s.wireframe;
+		if (this.realistic) this.realistic.material.wireframe = s.wireframe;
 		if (this.renderer.shadowMap.enabled !== s.shadows) {
 			this.renderer.shadowMap.enabled = s.shadows;
 			this.renderer.shadowMap.needsUpdate = true;
 			this.material.needsUpdate = true;
+			if (this.realistic) this.realistic.material.needsUpdate = true;
 		}
 		this.ground.visible = s.shadows;
 		this.invalidate();
 	}
 
+	/** The realistic style moves the shadow lookup by some texels of the map. */
+	private setShadowBias() {
+		this.key.shadow.normalBias = this.isRealistic ? 0.004 * this.bounds.radius : 0.03;
+	}
+
+	private setStyle(s: ViewerSettings) {
+		this.isRealistic = s.style === 'realistic';
+		if (this.isRealistic && !this.realistic) {
+			this.realistic = new RealisticStyle(this.renderer, LIGHT_DIRECTION);
+			this.realistic.resize();
+			this.realistic.material.setModelRadius(this.bounds.radius);
+		}
+		this.setShadowBias();
+		this.depthBlur = s.depthBlur;
+		const plain = new THREE.Color(s.backgroundColor);
+		if (this.realistic && this.isRealistic) {
+			const garden = this.realistic.environment(s.skyColor, s.groundColor);
+			this.model.material = this.realistic.material;
+			this.scene.environment = garden;
+			this.scene.environmentIntensity = 0.55 * s.ambientIntensity;
+			this.scene.background = s.garden ? garden : plain;
+			this.scene.backgroundBlurriness = 0.2;
+		} else {
+			this.model.material = this.material;
+			this.scene.environment = null;
+			this.scene.background = plain;
+		}
+	}
+
 	/** Square PNG of the current view. */
-	screenshot(): Promise<Blob> {
+	async screenshot(): Promise<Blob> {
+		if (this.capturing) throw new Error('A picture is already in progress');
+		this.capturing = true;
 		const ratio = this.renderer.getPixelRatio();
-		this.renderer.setPixelRatio(1);
-		this.renderer.setSize(SCREENSHOT_SIZE, SCREENSHOT_SIZE, false);
-		this.camera.aspect = 1;
-		this.camera.updateProjectionMatrix();
-		this.renderer.render(this.scene, this.camera);
-		// toBlob copies the pixels before it returns, so the size can go back now.
-		const blob = new Promise<Blob>((resolve, reject) =>
-			this.canvas.toBlob(
-				(b) => (b ? resolve(b) : reject(new Error('The browser did not make the image'))),
-				'image/png'
-			)
-		);
-		this.renderer.setPixelRatio(ratio);
-		this.resize();
-		return blob;
+		try {
+			this.renderer.setPixelRatio(1);
+			this.setSize(SCREENSHOT_SIZE, SCREENSHOT_SIZE);
+			this.draw();
+			if (this.realistic && this.isRealistic) {
+				this.focus = this.findFocus();
+				while (this.realistic.refine(this.realisticView)) {
+					// Do not block the page during the passes.
+					await new Promise((resolve) => setTimeout(resolve));
+				}
+			}
+			// toBlob copies the pixels before it returns, so the size can go back now.
+			return await new Promise<Blob>((resolve, reject) =>
+				this.canvas.toBlob(
+					(b) => (b ? resolve(b) : reject(new Error('The browser did not make the image'))),
+					'image/png'
+				)
+			);
+		} finally {
+			this.capturing = false;
+			this.renderer.setPixelRatio(ratio);
+			this.resize();
+		}
 	}
 
 	/** Binary glTF file of the model. */
 	async glb(): Promise<Blob> {
-		const data = await new GLTFExporter().parseAsync(this.model, { binary: true });
+		// Other programs do not know the realistic shader or its attribute.
+		const geometry = this.model.geometry.clone().deleteAttribute('surface');
+		const model = new THREE.Mesh(geometry, this.material);
+		const data = await new GLTFExporter().parseAsync(model, { binary: true });
 		return new Blob([data as ArrayBuffer], { type: 'model/gltf-binary' });
 	}
 
 	dispose() {
 		cancelAnimationFrame(this.frameRequest);
+		cancelAnimationFrame(this.refineRequest);
 		this.resizeObserver.disconnect();
 		this.controls.dispose();
 		this.model.geometry.dispose();
 		this.material.dispose();
+		this.realistic?.dispose();
 		this.renderer.dispose();
 	}
 }

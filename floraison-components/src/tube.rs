@@ -4,7 +4,7 @@
 //! model them. A lobed surface of revolution covers most of these flowers.
 
 use floraison_core::mesh::unit_ring;
-use floraison_core::{lerp, smoothstep, Mesh, Vec3};
+use floraison_core::{lerp, smoothstep, Mesh, Surface, Vec3};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
@@ -102,6 +102,7 @@ pub fn generate(params: &TubeParams) -> Mesh {
         let d = ring[col];
         (Vec3::new(radius * d.x, y, radius * d.y), color)
     })
+    .made_of(Surface::Petal)
 }
 
 #[cfg(test)]

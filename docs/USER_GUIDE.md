@@ -99,7 +99,8 @@ With one model, buds are automatic. Click **+** to add a model. Each model gets 
 
 - **Rotate**: drag. **Zoom**: wheel or pinch. **Pan**: right-click drag or two fingers.
 - **Center**: shows the complete model
-- **View**: shadows, wireframe, axes, colors and light
+- **Stylized / Realistic**: rendering style. In the realistic style, light goes through the petals, and the picture becomes better during some seconds after the camera stops. **PNG** always waits for the best quality
+- **View**: shadows, wireframe, axes, colors and light. In the realistic style also the garden background and the depth blur
 
 ---
 

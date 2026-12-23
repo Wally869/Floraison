@@ -15,7 +15,7 @@ pub mod reconstruct;
 pub mod skin;
 
 pub use curve::{bent_spine, Bend, Frame, Polyline};
-pub use mesh::Mesh;
+pub use mesh::{Mesh, Surface};
 pub use profile::Profile;
 
 /// Golden angle in radians, the limit of the Fibonacci divergence angles.

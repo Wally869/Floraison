@@ -13,7 +13,9 @@ use crate::InflorescenceParams;
 use floraison_components::PetalParams;
 use floraison_core::curve::attach;
 use floraison_core::skin::{skin, Limb};
-use floraison_core::{lerp, noise, noise3, smoothstep, Frame, Polyline, Quat, Vec3, GOLDEN_ANGLE};
+use floraison_core::{
+    lerp, noise, noise3, smoothstep, Frame, Polyline, Quat, Surface, Vec3, GOLDEN_ANGLE,
+};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
@@ -537,6 +539,7 @@ impl Skeleton {
                 frames: Polyline::from_points(&points).frames().to_vec(),
                 radii,
                 color: tree.bark_color,
+                surface: Surface::Bark,
             });
         }
 
@@ -706,6 +709,7 @@ fn short_stalk<'a>(site: Site, side: Vec3, bloom: &Bloom, tree: &TreeParams) -> 
             radii: vec![0.9 * tree.twig_width; points.len()],
             frames: Polyline::from_points(&points).frames().to_vec(),
             color: tree.bark_color.lerp(tree.leaf.color, 0.5),
+            surface: Surface::Stem,
         }],
         sites: vec![Site {
             frame: Frame::facing(tip, end),

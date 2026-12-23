@@ -3,7 +3,7 @@
 use floraison_components::{FlowerParams, PetalParams, TubeParams};
 use floraison_core::{Mesh, Vec3};
 use floraison_inflorescence::{assemble, InflorescenceParams, LeafParams, TreeParams};
-use js_sys::{Float32Array, Uint32Array};
+use js_sys::{Float32Array, Uint32Array, Uint8Array};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -99,6 +99,12 @@ impl MeshData {
     pub fn colors(&self) -> Float32Array {
         let linear: Vec<Vec3> = self.0.colors.iter().map(|c| to_linear(*c)).collect();
         Float32Array::from(bytemuck::cast_slice::<_, f32>(&linear))
+    }
+
+    /// Material of each vertex, a [`floraison_core::Surface`].
+    pub fn surfaces(&self) -> Uint8Array {
+        let bytes: Vec<u8> = self.0.surfaces.iter().map(|s| *s as u8).collect();
+        Uint8Array::from(bytes.as_slice())
     }
 
     pub fn indices(&self) -> Uint32Array {

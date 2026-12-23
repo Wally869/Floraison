@@ -117,7 +117,8 @@ fn root(mesh: &mut Mesh, stem: &Stem, ground: f32) {
     let top = stem.frames[0].position;
     let line = Polyline::from_points(&[Vec3::new(top.x, ground, top.z), top]);
     let radius = stem.radii[0];
-    mesh.append(&Mesh::tube(line.frames(), 10, stem.color, |_| radius));
+    let tube = Mesh::tube(line.frames(), 10, stem.color, |_| radius);
+    mesh.append(&tube.made_of(stem.surface));
 }
 
 /// Fallen petals. Each one touches the ground and is flatter than on the flower.
@@ -151,9 +152,10 @@ fn stems(mesh: &mut Mesh, layout: &Layout) {
             _ => 3,
         };
         let last = stem.radii.len() - 1;
-        mesh.append(&Mesh::tube(&stem.frames, segments, stem.color, |t| {
+        let tube = Mesh::tube(&stem.frames, segments, stem.color, |t| {
             stem.radii[(t * last as f32).round() as usize]
-        }));
+        });
+        mesh.append(&tube.made_of(stem.surface));
     }
 }
 

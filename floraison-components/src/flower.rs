@@ -1,13 +1,14 @@
 //! Complete flower: floral diagram plus organ geometry.
 
 use crate::diagram::{FloralDiagram, Whorl};
+use crate::inner::{self, Capsule, Organ as Inner};
 use crate::petal::{self, PetalParams};
 use crate::pistil::{self, PistilParams};
 use crate::receptacle::{self, ReceptacleParams};
 use crate::stack::{Sheet, Stack};
 use crate::stamen::{self, StamenParams};
 use crate::tube::{self, TubeParams};
-use floraison_core::{lerp, noise, Mat4, Mesh, Profile, Vec3};
+use floraison_core::{lerp, noise, Mat4, Mesh, Profile, Surface, Vec3};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,39 +60,51 @@ pub fn generate(params: &FlowerParams) -> Mesh {
     let profile = params.receptacle.profile();
     let diagram = &params.diagram;
 
-    let mut salt = 0;
-    let mut place = |mesh: &mut Mesh, whorl: &Whorl, footprint: f32, organ: &Mesh| {
-        let placements = whorl.placements(&profile, footprint, &diagram.jitter, salt);
-        salt += 1;
-        mesh.reserve_copies(organ, placements.len());
-        for matrix in &placements {
-            mesh.append_transformed(organ, matrix);
-        }
-    };
-
-    if !diagram.pistil_whorls.is_empty() {
-        let organ = pistil::generate(&params.pistil);
-        let p = &params.pistil;
-        let footprint = 2.0 * p.base_radius.max(p.ovary_radius).max(p.stigma_radius);
-        for whorl in &diagram.pistil_whorls {
-            place(&mut mesh, whorl, footprint, &organ);
-        }
-    }
-    if !diagram.stamen_whorls.is_empty() {
-        let organ = stamen::generate(&params.stamen);
-        let footprint = params
-            .stamen
-            .anther_width
-            .max(2.0 * params.stamen.filament_radius);
-        for whorl in &diagram.stamen_whorls {
-            place(&mut mesh, whorl, footprint, &organ);
-        }
-    }
-    petals(&mut mesh, params, &profile);
+    let mut outer = Mesh::default();
+    petals(&mut outer, params, &profile);
     if let Some(t) = &params.tube {
         let y = Profile::at(&profile, t.radius).y;
-        mesh.append_transformed(&tube::generate(t), &Mat4::from_translation(Vec3::Y * y));
+        outer.append_transformed(&tube::generate(t), &Mat4::from_translation(Vec3::Y * y));
     }
+
+    let p = &params.pistil;
+    let s = &params.stamen;
+    let pistil_width = 2.0 * p.base_radius.max(p.ovary_radius).max(p.stigma_radius);
+    let stamen_width = s.anther_width.max(2.0 * s.filament_radius);
+    // Organs nearer to the center than all petals belong inside of them.
+    let innermost = diagram
+        .petal_whorls
+        .iter()
+        .map(|w| w.inner_radius.unwrap_or(w.radius).min(w.radius))
+        .chain(params.tube.iter().map(|t| t.radius))
+        .fold(1.0, f32::min);
+    let mut organs = Vec::new();
+    let mut salt = 0;
+    let mut place = |whorls: &[Whorl], footprint: f32, parts: &[Capsule], mobility: f32| {
+        for whorl in whorls {
+            let placements = whorl.placements(&profile, footprint, &diagram.jitter, salt);
+            salt += 1;
+            let inside = whorl.radius <= innermost + 0.02;
+            let new = |m: &Mat4| Inner::new(*m, parts, mobility, inside);
+            organs.extend(placements.iter().map(new));
+        }
+        organs.len()
+    };
+    let pistils = place(&diagram.pistil_whorls, pistil_width, &p.capsules(), 0.15);
+    place(&diagram.stamen_whorls, stamen_width, &s.capsules(), 1.0);
+    inner::separate(&mut organs, &outer);
+
+    let (pistils, stamens) = organs.split_at(pistils);
+    for (organs, organ) in [
+        (pistils, pistil::generate(p)),
+        (stamens, stamen::generate(s)),
+    ] {
+        mesh.reserve_copies(&organ, organs.len());
+        for placed in organs {
+            mesh.append_transformed(&organ, &placed.matrix);
+        }
+    }
+    mesh.append(&outer);
     mesh
 }
 
@@ -102,6 +115,7 @@ fn petals(mesh: &mut Mesh, params: &FlowerParams, profile: &Profile) {
         sheet: Sheet,
         order: f32,
         base: Vec3,
+        surface: Surface,
     }
     let diagram = &params.diagram;
     let jitter = &diagram.jitter;
@@ -134,6 +148,7 @@ fn petals(mesh: &mut Mesh, params: &FlowerParams, profile: &Profile) {
                         + lerp(inner, whorl.radius, i as f32 / count as f32)
                         + 0.002 * noise(seed, 9),
                     base,
+                    surface: Surface::of_blade(shape.color),
                 });
             }
         }
@@ -152,7 +167,7 @@ fn petals(mesh: &mut Mesh, params: &FlowerParams, profile: &Profile) {
     organs.sort_by(|a, b| a.order.total_cmp(&b.order));
     for organ in &mut organs {
         stack.add(&mut organ.sheet);
-        mesh.append(&organ.sheet.mesh());
+        mesh.append(&organ.sheet.mesh().made_of(organ.surface));
     }
 }
 
