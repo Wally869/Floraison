@@ -62,6 +62,8 @@ pub struct PetalParams {
     pub color_edge: Option<Vec3>,
     /// Color of a stripe along the central vein.
     pub color_vein: Option<Vec3>,
+    /// Color of spots in the lower part.
+    pub color_spots: Option<Vec3>,
 }
 
 impl Default for PetalParams {
@@ -89,6 +91,7 @@ impl Default for PetalParams {
             base_extent: 0.35,
             color_edge: None,
             color_vein: None,
+            color_spots: None,
         }
     }
 }
@@ -271,7 +274,14 @@ pub(crate) fn generate_sheet(params: &PetalParams, seed: u32) -> Sheet {
         .map(|i| {
             let s = 2.0 * (i % stride) as f32 / cols as f32 - 1.0;
             let t = row_position((i / stride) as f32 / rows as f32);
-            params.color_at(s, t)
+            let color = params.color_at(s, t);
+            match params.color_spots {
+                Some(spots) if s.abs() < 0.9 && (0.08..0.72).contains(&t) => {
+                    let dark = noise(seed.wrapping_add(i as u32), 5) > 0.3 + 0.5 * t;
+                    color.lerp(spots, if dark { 0.85 } else { 0.0 })
+                }
+                _ => color,
+            }
         })
         .collect();
     Sheet {

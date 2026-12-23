@@ -165,9 +165,9 @@ export const trees = {
 		group: 'Trees and shrubs',
 		flower: pea('#a78be0', '#6e4fbf', '#efe6b0'),
 		inflorescence: chain({
-			branch_count: 22,
-			internode_bottom: 0.85,
-			internode_top: 0.5,
+			branch_count: 26,
+			internode_bottom: 0.8,
+			internode_top: 0.46,
 			branch_length_bottom: 1.3,
 			branch_length_top: 0.4,
 			flower_size_bottom: 0.85,
@@ -183,11 +183,12 @@ export const trees = {
 			gnarl: 0.75,
 			trunk_width: 0.8,
 			bark_color: hex('#6d5c4c'),
-			blossoms: 85,
+			blossoms: 70,
 			blossom_size: 0.36,
 			blossom_tropism: -0.95,
-			leaf_count: 650,
-			leaf: { length: 1.5, width: 0.55, color: hex('#8aa84f') },
+			leaf_count: 170,
+			leaflets: 11,
+			leaf: { length: 0.95, width: 0.36, color: hex('#8aa84f') },
 			fallen_petals: 150
 		})
 	},
@@ -217,8 +218,10 @@ export const trees = {
 			blossoms: 110,
 			blossom_size: 0.33,
 			blossom_tropism: -0.95,
-			leaf_count: 700,
-			leaf: { length: 1.2, width: 0.6, color: hex('#5f8f3c') },
+			leaf_count: 420,
+			leaflets: 3,
+			leaflet_fan: 0.75,
+			leaf: { length: 0.95, width: 0.45, color: hex('#5f8f3c') },
 			fallen_petals: 100
 		})
 	},
@@ -265,8 +268,9 @@ export const trees = {
 			blossoms: 125,
 			blossom_size: 0.45,
 			blossom_tropism: 0.4,
-			leaf_count: 350,
-			leaf: { length: 1.3, width: 0.35, color: hex('#6f9a4d') },
+			leaf_count: 150,
+			leaflets: 21,
+			leaf: { length: 0.42, width: 0.17, color: hex('#6f9a4d') },
 			fallen_petals: 0
 		})
 	},
@@ -308,8 +312,9 @@ export const trees = {
 			blossom_size: 0.38,
 			blossom_tropism: 0.35,
 			bloom: 0.75,
-			leaf_count: 1100,
-			leaf: { length: 1.2, width: 0.75, color: hex('#2f5d2b') },
+			leaf_count: 420,
+			leaflets: 5,
+			leaf: { length: 0.75, width: 0.5, color: hex('#2f5d2b') },
 			fallen_petals: 50
 		})
 	},

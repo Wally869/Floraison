@@ -181,7 +181,9 @@ Each stalk is integrated from its direction. It leaves along the axis, turns to 
 
 Independent random values for each branch cancel out, and the outline stays regular. Thus `trend` in `layout.rs` gives slow changes along and around the axis: neighbors are similar, but one side or one part of the plant is larger, older or more open. Some branches do not develop. The stalks of an umbel start side by side on a small dome.
 
-A leaf has a stalk (petiole) that leaves the stem in an arch and continues below the blade as its main vein. With a length of 0, as for a tulip, the base of the blade lies around the stem (`wrap`) and is not wider than the stem. See `foliage.rs`.
+A leaf has a stalk (petiole) that leaves the stem in an arch and continues below the blade as its main vein. With a length of 0, as for a tulip, the base of the blade lies around the stem (`wrap`) and is not wider than the stem. A compound leaf repeats the blade as leaflets, in pairs along a midrib (`leaflet_fan` 0) or from one point (1). See `foliage.rs`.
+
+A tube can have a lining (`color_inside`) with spots, a star along its lobes and a colored rim.
 
 ### Stamens and pistils
 

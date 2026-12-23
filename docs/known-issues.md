@@ -18,7 +18,7 @@ Racemose patterns open from the bottom or the edge. Some species open from the t
 
 ## Leaves are simple
 
-A leaf is one blade. Species with compound leaves (astilbe, lupine, yarrow) use an approximation.
+A compound leaf has one level of leaflets. Leaves that are divided two or three times (astilbe, bugbane, Queen Anne’s lace) use an approximation. Lobed leaves use one too.
 
 ---
 

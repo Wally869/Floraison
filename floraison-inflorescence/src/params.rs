@@ -72,6 +72,8 @@ pub struct InflorescenceParams {
 
     /// 0 = all buds, 0.5 = natural gradient, 1 = all open.
     pub age_distribution: f32,
+    /// The top flowers open first. Racemes, spikes and corymbs only.
+    pub top_first: bool,
     /// How much the oldest flowers are wilted, 0 to 1.
     pub wilting: f32,
 
@@ -131,6 +133,7 @@ impl Default for InflorescenceParams {
             head_ratio: 0.8,
             size_ratio: 0.9,
             age_distribution: 0.5,
+            top_first: false,
             wilting: 0.0,
             stem_width: 0.09,
             stem_hardness: 0.0,
@@ -168,6 +171,10 @@ pub struct LeafParams {
     /// Length of the leaf stalk as a fraction of the blade. 0 = none, and the
     /// base of the blade lies around the stem.
     pub petiole: f32,
+    /// 1 = simple leaf. More = compound leaf, and `shape` is one leaflet.
+    pub leaflets: u32,
+    /// 0 = leaflets in pairs along a midrib, 1 = all from one point.
+    pub leaflet_fan: f32,
     pub shape: PetalParams,
 }
 
@@ -182,6 +189,8 @@ impl Default for LeafParams {
             rotation_angle: 137.5,
             top_scale: 0.6,
             petiole: 0.25,
+            leaflets: 1,
+            leaflet_fan: 0.0,
             shape: PetalParams {
                 length: 3.0,
                 width: 0.8,

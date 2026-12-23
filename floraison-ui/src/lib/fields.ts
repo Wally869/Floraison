@@ -60,6 +60,7 @@ export const petalFields: Field<PetalParams>[] = [
 	pc('color_base', 'Base color', true),
 	pc('color_edge', 'Edge color', true),
 	pc('color_vein', 'Vein color', true),
+	pc('color_spots', 'Spots color', true),
 	p('base_extent', 'Base color extent', 0.05, 1),
 	p('length', 'Length', 0.1, 10, 0.05),
 	p('width', 'Width', 0.05, 6, 0.05),
@@ -86,6 +87,10 @@ export const tubeFields: Field<TubeParams>[] = [
 	tc('color', 'Color'),
 	tc('color_throat', 'Throat color'),
 	t('throat_extent', 'Throat color extent', 0.05, 1),
+	tc('color_star', 'Star color', true),
+	tc('color_rim', 'Rim color', true),
+	tc('color_inside', 'Inside color', true),
+	tc('color_spots', 'Spots color, needs an inside color', true),
 	t('radius', 'Diagram radius', 0, 1),
 	t('length', 'Length', 0.1, 6, 0.05),
 	t('base_radius', 'Base radius', 0.05, 1.5),
@@ -163,7 +168,9 @@ export const leafFields: Field<LeafParams>[] = [
 	l('top_scale', 'Size at the top', 0.1, 2),
 	l('petiole', 'Leaf stalk', 0, 1.5, 0.01, {
 		hint: 'Length compared to the blade. 0 = the blade starts on the stem'
-	})
+	}),
+	l('leaflets', 'Leaflets', 1, 31, 1, { hint: '1 = simple leaf. Needs a leaf stalk' }),
+	l('leaflet_fan', 'Leaflet fan', 0, 1, 0.01, { hint: '0 = like a feather, 1 = like a hand' })
 ];
 
 const n = range<InflorescenceParams>();

@@ -7,7 +7,7 @@
 //!
 //! Each twig can carry a flower or a complete inflorescence.
 
-use crate::foliage::{Base, Petiole};
+use crate::foliage::{Base, Leaflets, Petiole};
 use crate::layout::{grow, turn_to, Blade, Layout, Site, Stem, MAX_SITES};
 use crate::spacing::{Bloom, Space};
 use crate::InflorescenceParams;
@@ -84,6 +84,9 @@ pub struct TreeParams {
     pub leaf: PetalParams,
     /// Length of the leaf stalk as a fraction of the blade.
     pub petiole: f32,
+    /// As in [`crate::LeafParams`].
+    pub leaflets: u32,
+    pub leaflet_fan: f32,
     /// Petals on the ground.
     pub fallen_petals: u32,
     pub seed: u32,
@@ -122,6 +125,8 @@ impl Default for TreeParams {
                 ..PetalParams::default()
             },
             petiole: 0.25,
+            leaflets: 1,
+            leaflet_fan: 0.0,
             fallen_petals: 120,
             seed: 1,
         }
@@ -669,6 +674,8 @@ pub(crate) fn layout_tree<'a>(
     let mut random = tree.random(4);
     let wanted = tree.leaf_count.min(6000) as usize;
     let mut leaves = 0;
+    let leaflets = Leaflets::new(tree.leaflets, tree.leaflet_fan);
+    let reach = leaflets.midrib(&tree.leaf) + tree.leaf.length;
     let places = skeleton.places(tree, wanted as u32 * TRIES, &mut random);
     for (position, branch, outward) in places {
         if leaves >= wanted {
@@ -680,7 +687,7 @@ pub(crate) fn layout_tree<'a>(
         let scale = 1.0 + 0.3 * random.signed();
         let half = 0.3 * tree.leaf.width * scale;
         let blocked = [0.3, 0.65, 1.0].iter().any(|t| {
-            let p = position + direction * (tree.leaf.length * scale * (tree.petiole + t));
+            let p = position + direction * (scale * (tree.leaf.length * tree.petiole + reach * t));
             !flowers.is_free(p, half, 0.85)
         });
         if blocked {
@@ -691,6 +698,7 @@ pub(crate) fn layout_tree<'a>(
             shape: &tree.leaf,
             matrix: Frame::facing(position, direction).matrix(scale),
             variant: random.index,
+            leaflets,
             base: Base::Stalk(Petiole::new(
                 &tree.leaf,
                 tree.petiole,
@@ -748,6 +756,7 @@ pub(crate) fn fallen_petals<'a>(tree: &TreeParams, petal: &'a PetalParams) -> Ve
                 shape: petal,
                 matrix: frame.matrix(tree.blossom_size * 0.9),
                 variant: i,
+                leaflets: Leaflets::default(),
                 base: Base::Free,
             }
         })

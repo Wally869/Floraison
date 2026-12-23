@@ -30,6 +30,10 @@
 </label>
 {#if level === 0}
 	<Fields target={params} fields={ageFields} />
+	<label class="my-1.5 flex items-center justify-between text-xs text-gray-600">
+		Top flowers open first
+		<input type="checkbox" bind:checked={params.top_first} />
+	</label>
 {/if}
 <Fields target={params} fields={patternFields[params.pattern]} />
 

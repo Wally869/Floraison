@@ -4,7 +4,7 @@
 //! model them. A lobed surface of revolution covers most of these flowers.
 
 use floraison_core::mesh::unit_ring;
-use floraison_core::{lerp, smoothstep, Mesh, Surface, Vec3};
+use floraison_core::{lerp, noise, smoothstep, Mesh, Surface, Vec3};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
@@ -39,6 +39,14 @@ pub struct TubeParams {
     pub color_throat: Vec3,
     /// Fraction of the length that `color_throat` covers.
     pub throat_extent: f32,
+    /// Color of a stripe from the throat to the tip of each lobe: a star.
+    pub color_star: Option<Vec3>,
+    /// Color of the rim.
+    pub color_rim: Option<Vec3>,
+    /// Color of the inner side.
+    pub color_inside: Option<Vec3>,
+    /// Color of spots on the inner side. Needs `color_inside`.
+    pub color_spots: Option<Vec3>,
 }
 
 impl Default for TubeParams {
@@ -59,6 +67,10 @@ impl Default for TubeParams {
             color: Vec3::new(0.55, 0.45, 0.85),
             color_throat: Vec3::new(0.9, 0.9, 0.8),
             throat_extent: 0.3,
+            color_star: None,
+            color_rim: None,
+            color_inside: None,
+            color_spots: None,
         }
     }
 }
@@ -76,7 +88,7 @@ pub fn generate(params: &TubeParams) -> Mesh {
     let exponent = lerp(0.45, 1.6, params.lobe_sharpness.clamp(0.0, 1.0));
     let cut = params.lobe_depth.clamp(0.0, 0.95);
 
-    Mesh::from_grid(segments, rows, true, |col, row| {
+    let point = |col: usize, row: usize, inside: bool| {
         let angle = (col % segments) as f32 / segments as f32 * TAU;
         let lobe = (0.5 * lobes as f32 * angle).cos().abs().powf(exponent);
         // The cuts shorten the profile, so that the lobes stay on its surface.
@@ -92,17 +104,50 @@ pub fn generate(params: &TubeParams) -> Mesh {
         let flare = flare * flare;
         let roll = params.rim_curl * ((t - 0.55) / 0.45).max(0.0).powi(2);
         let wave = (params.ruffle_freq * angle).sin() * params.ruffle_amp * t.powi(4);
+        // The two sides meet at the rim.
+        let wall = if inside {
+            0.02 * params.length * (1.0 - t.powi(6))
+        } else {
+            0.0
+        };
         let radius = lerp(body, params.mouth_radius, flare) + roll * 0.25 * params.length;
+        let radius = (radius - wall).max(0.2 * params.base_radius);
         let y = params.length * (t - roll * 0.6) + wave;
 
         let extent = params.throat_extent.max(0.01);
-        let color = params
+        let mut color = params
             .color_throat
             .lerp(params.color, smoothstep((t - 0.5 * extent) / extent));
+        let outward = smoothstep((t - 0.35) / 0.5);
+        if let Some(star) = params.color_star {
+            // It is narrower at the end, and starts at the throat color.
+            let middle = (0.5 * lobes as f32 * angle).cos().abs();
+            let stripe = smoothstep((middle - lerp(0.6, 0.9, outward)) / 0.12);
+            color = color.lerp(star, stripe * smoothstep((t - 0.5 * extent) / extent));
+        }
+        if let (true, Some(lining)) = (inside, params.color_inside) {
+            color = lining.lerp(color, 0.75 * smoothstep((t - 0.75) / 0.25));
+            if let Some(spots) = params.color_spots {
+                let place = noise(col as u32 % segments as u32, 31 + 97 * row as u32);
+                let area = (0.3..0.93).contains(&t);
+                if area && place > 0.45 {
+                    color = color.lerp(spots, 0.85);
+                }
+            }
+        }
+        if let Some(rim) = params.color_rim {
+            color = color.lerp(rim, smoothstep((row as f32 / rows as f32 - 0.8) / 0.12));
+        }
         let d = ring[col];
         (Vec3::new(radius * d.x, y, radius * d.y), color)
-    })
-    .made_of(Surface::Petal)
+    };
+    let mut mesh = Mesh::from_grid(segments, rows, true, |c, r| point(c, r, false));
+    if params.color_inside.is_some() {
+        mesh.append(&Mesh::from_grid(segments, rows, true, |c, r| {
+            point(c, r, true)
+        }));
+    }
+    mesh.made_of(Surface::Petal)
 }
 
 #[cfg(test)]
@@ -120,6 +165,22 @@ mod tests {
         let top = mesh.positions.iter().map(|p| p.y).fold(0.0, f32::max);
         assert!((widest - 0.9).abs() < 1e-3);
         assert!((top - 2.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn lining_is_inside_and_has_its_own_color() {
+        let outer = generate(&TubeParams::default());
+        let both = generate(&TubeParams {
+            color_inside: Some(Vec3::X),
+            ..Default::default()
+        });
+        let n = outer.vertex_count();
+        assert_eq!(both.vertex_count(), 2 * n);
+        // In the middle of the tube.
+        let i = n / 2;
+        let radius = |p: Vec3| p.x.hypot(p.z);
+        assert!(radius(both.positions[n + i]) < radius(both.positions[i]));
+        assert!(both.colors[n + i].x > both.colors[i].x);
     }
 
     #[test]
