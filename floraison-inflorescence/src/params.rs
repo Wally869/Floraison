@@ -158,6 +158,9 @@ pub struct LeafParams {
     pub rotation_angle: f32,
     /// Size of the last leaf relative to the first.
     pub top_scale: f32,
+    /// Length of the leaf stalk as a fraction of the blade. 0 = none, and the
+    /// base of the blade lies around the stem.
+    pub petiole: f32,
     pub shape: PetalParams,
 }
 
@@ -171,6 +174,7 @@ impl Default for LeafParams {
             angle: 40.0,
             rotation_angle: 137.5,
             top_scale: 0.6,
+            petiole: 0.25,
             shape: PetalParams {
                 length: 3.0,
                 width: 0.8,

@@ -8,6 +8,7 @@
 //! [`assemble`] converts that layout to one mesh.
 
 mod assemble;
+mod foliage;
 mod layout;
 mod params;
 mod spacing;

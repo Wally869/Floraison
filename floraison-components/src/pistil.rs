@@ -2,9 +2,9 @@
 
 use crate::inner::Capsule;
 use crate::stamen::spine_steps;
-use floraison_core::{bent_spine, lerp, Bend, Frame, Mat4, Mesh, Vec3};
+use floraison_core::{bent_spine, lerp, smoothstep, Bend, Frame, Mat4, Mesh, Surface, Vec3};
 use serde::{Deserialize, Serialize};
-use std::f32::consts::PI;
+use std::f32::consts::{PI, TAU};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -99,18 +99,39 @@ pub fn generate(params: &PistilParams) -> Mesh {
     let spine = params.spine();
     let mut mesh = Mesh::tube(&spine, segments, params.color, |t| {
         lerp(params.base_radius, params.tip_radius, t)
+    })
+    // Green at the ovary, and the color of the stigma at the end.
+    .shaded(|uv, color| {
+        let low = 1.0 - smoothstep(uv.y / 0.6);
+        let color = color.lerp(color * Vec3::new(0.72, 0.9, 0.6), low);
+        color.lerp(params.stigma_color, 0.5 * smoothstep((uv.y - 0.7) / 0.3))
     });
 
     if params.ovary_radius > 0.0 {
         let half = 0.5 * params.ovary_length;
         let radii = Vec3::new(params.ovary_radius, half, params.ovary_radius);
-        let ovary = Mesh::ellipsoid(radii, segments, params.color);
+        // Three carpels that have grown together.
+        let rib = if segments < 8 { 0.0 } else { 0.07 };
+        let ovary = Mesh::pod(radii, segments, params.color, |angle, _| {
+            1.0 + rib * (3.0 * angle).cos()
+        })
+        .shaded(|uv, color| {
+            let seam = 0.5 - 0.5 * (3.0 * TAU * uv.x).cos();
+            color * (lerp(0.78, 1.08, uv.y) - 2.0 * rib * seam)
+        });
         mesh.append_transformed(&ovary, &Mat4::from_translation(Vec3::Y * half * 0.9));
     }
     if params.stigma_radius > 0.0 {
         let tip = spine[spine.len() - 1].matrix(1.0);
         let r = params.stigma_radius;
-        let stigma = Mesh::ellipsoid(Vec3::new(r, r * 0.8, r), segments, params.stigma_color);
+        // A cushion with a rough and sticky top.
+        let lump = if segments < 8 { 0.0 } else { 0.09 };
+        let radii = Vec3::new(r, r * 0.8, r);
+        let stigma = Mesh::pod(radii, segments, params.stigma_color, |angle, t| {
+            1.0 + lump * (4.0 * angle + 5.0 * t).sin()
+        })
+        .shaded(|uv, color| color * lerp(0.72, 1.12, uv.y))
+        .made_of(Surface::Pollen);
         let lobes = params.lobes();
         if lobes == 1 {
             mesh.append_transformed(&stigma, &tip);

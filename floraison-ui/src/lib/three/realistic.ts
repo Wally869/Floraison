@@ -101,21 +101,18 @@ class Garden {
 	private key = '';
 	samples: SkySample[] = [];
 
-	constructor(
-		private renderer: THREE.WebGLRenderer,
-		sunDirection: THREE.Vector3
-	) {
+	constructor(private renderer: THREE.WebGLRenderer) {
 		this.generator = new THREE.PMREMGenerator(renderer);
-		this.uniforms.sunDirection.value.copy(sunDirection);
 		this.scene.add(this.dome);
 	}
 
-	texture(sky: string, ground: string): THREE.Texture {
-		const key = sky + ground;
+	texture(sky: string, ground: string, sun: THREE.Vector3): THREE.Texture {
+		const key = [sky, ground, ...sun.toArray()].join();
 		if (!this.target || key !== this.key) {
 			this.key = key;
 			this.uniforms.sky.value.set(sky);
 			this.uniforms.ground.value.set(ground);
+			this.uniforms.sunDirection.value.copy(sun);
 			this.target?.dispose();
 			this.target = this.generator.fromScene(this.scene, 0.01, 0.1, 100);
 			this.samples = this.sample(PASSES);
@@ -250,21 +247,18 @@ export class RealisticStyle {
 		new THREE.MeshBasicMaterial({ map: this.mean.texture, depthTest: false, depthWrite: false })
 	);
 
-	constructor(
-		private renderer: THREE.WebGLRenderer,
-		sunDirection: THREE.Vector3
-	) {
+	constructor(private renderer: THREE.WebGLRenderer) {
 		this.tissue = new Tissue(renderer);
 		this.ground = new Ground(renderer);
 		this.material = new PlantMaterial(this.tissue);
-		this.garden = new Garden(renderer, sunDirection);
+		this.garden = new Garden(renderer);
 		this.skyLight.castShadow = true;
 		this.skyLight.shadow.mapSize.set(1024, 1024);
 	}
 
 	/** Texture of the garden, for the reflections and the background. */
-	environment(sky: string, ground: string): THREE.Texture {
-		return this.garden.texture(sky, ground);
+	environment(sky: string, ground: string, sun: THREE.Vector3): THREE.Texture {
+		return this.garden.texture(sky, ground, sun);
 	}
 
 	resize() {

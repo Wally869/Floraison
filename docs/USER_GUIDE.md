@@ -88,7 +88,7 @@ Set the checkbox to put the flower on a plant.
 - **Natural variation**: **Irregularity** changes angles, lengths, bends and the outline, and leaves gaps. **Room between flowers** makes flowers push each other apart.
 - **Tropism**: negative = flowers droop, positive = flowers go up
 - **Axis sketch**: draw the stem with one stroke. The generator adds depth.
-- **Leaves** and **Bracts**
+- **Leaves** and **Bracts**. **Leaf stalk** is the length of the petiole. 0 puts the blade directly on the stem
 - **Compound**: puts an inflorescence on each branch. An umbel of umbels gives Queen Anne's lace. A raceme of racemes gives astilbe.
 
 ### Flower models by age
@@ -100,7 +100,7 @@ With one model, buds are automatic. Click **+** to add a model. Each model gets 
 - **Rotate**: drag. **Zoom**: wheel or pinch. **Pan**: right-click drag or two fingers.
 - **Center**: shows the complete model
 - **Stylized / Realistic**: rendering style. In the realistic style, light goes through the petals, and the picture becomes better during some seconds after the camera stops. **PNG** always waits for the best quality
-- **View**: shadows, wireframe, axes, colors and light. In the realistic style also the garden background and the depth blur (off by default)
+- **View**: shadows, wireframe, axes, colors and light. In the realistic style also the garden background and the depth blur (off by default). Drag the sun in the small sky to move the light. Each style has its own sun
 
 ---
 

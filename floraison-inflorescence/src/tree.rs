@@ -7,6 +7,7 @@
 //!
 //! Each twig can carry a flower or a complete inflorescence.
 
+use crate::foliage::{Base, Petiole};
 use crate::layout::{grow, turn_to, Blade, Layout, Site, Stem, MAX_SITES};
 use crate::spacing::{Bloom, Space};
 use crate::InflorescenceParams;
@@ -81,6 +82,8 @@ pub struct TreeParams {
     pub bloom: f32,
     pub leaf_count: u32,
     pub leaf: PetalParams,
+    /// Length of the leaf stalk as a fraction of the blade.
+    pub petiole: f32,
     /// Petals on the ground.
     pub fallen_petals: u32,
     pub seed: u32,
@@ -118,6 +121,7 @@ impl Default for TreeParams {
                 color: Vec3::new(0.36, 0.55, 0.24),
                 ..PetalParams::default()
             },
+            petiole: 0.25,
             fallen_petals: 120,
             seed: 1,
         }
@@ -676,7 +680,7 @@ pub(crate) fn layout_tree<'a>(
         let scale = 1.0 + 0.3 * random.signed();
         let half = 0.3 * tree.leaf.width * scale;
         let blocked = [0.3, 0.65, 1.0].iter().any(|t| {
-            let p = position + direction * (tree.leaf.length * scale * t);
+            let p = position + direction * (tree.leaf.length * scale * (tree.petiole + t));
             !flowers.is_free(p, half, 0.85)
         });
         if blocked {
@@ -687,7 +691,12 @@ pub(crate) fn layout_tree<'a>(
             shape: &tree.leaf,
             matrix: Frame::facing(position, direction).matrix(scale),
             variant: random.index,
-            clasp: None,
+            base: Base::Stalk(Petiole::new(
+                &tree.leaf,
+                tree.petiole,
+                0.9 * tree.twig_width,
+                tree.bark_color,
+            )),
         });
     }
     out
@@ -739,7 +748,7 @@ pub(crate) fn fallen_petals<'a>(tree: &TreeParams, petal: &'a PetalParams) -> Ve
                 shape: petal,
                 matrix: frame.matrix(tree.blossom_size * 0.9),
                 variant: i,
-                clasp: None,
+                base: Base::Free,
             }
         })
         .collect()

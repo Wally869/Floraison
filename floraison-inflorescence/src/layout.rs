@@ -1,5 +1,6 @@
 //! Structure of an inflorescence, without any flower geometry.
 
+use crate::foliage::{Base, Clasp, Petiole};
 use crate::spacing::Bloom;
 use crate::{InflorescenceParams, Pattern};
 use floraison_components::PetalParams;
@@ -42,16 +43,7 @@ pub struct Blade<'a> {
     pub matrix: Mat4,
     /// Selects one of some random variants of the shape.
     pub variant: u32,
-    /// Stem that the base of the blade lies against.
-    pub clasp: Option<Clasp>,
-}
-
-/// The part of a stem where a blade is attached.
-#[derive(Debug, Clone, Copy)]
-pub struct Clasp {
-    pub center: Vec3,
-    pub axis: Vec3,
-    pub radius: f32,
+    pub base: Base,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -275,11 +267,16 @@ impl Builder<'_, '_> {
             let out = (out - clasp.axis * out.dot(clasp.axis)).normalize_or_zero();
             frame.position += out * radius;
             let scale = lerp(1.0, leaves.top_scale, t) * self.root.scale * size;
+            let (width, color) = (self.params.stem_width, self.params.stem_color);
             self.out.foliage.push(Blade {
                 shape: &leaves.shape,
                 matrix: frame.matrix(scale),
                 variant: i,
-                clasp: Some(clasp),
+                base: if leaves.petiole > 0.0 {
+                    Base::Stalk(Petiole::new(&leaves.shape, leaves.petiole, width, color))
+                } else {
+                    Base::Clasp(clasp, 2.4 * width)
+                },
             });
         }
     }
@@ -442,11 +439,16 @@ impl Builder<'_, '_> {
                 shape,
                 matrix: frame.matrix(size * self.root.scale),
                 variant: self.draws,
-                clasp: (radius > 0.0).then(|| Clasp {
-                    center: base.position,
-                    axis: base.direction(),
-                    radius,
-                }),
+                base: if radius > 0.0 {
+                    let clasp = Clasp {
+                        center: base.position,
+                        axis: base.direction(),
+                        radius,
+                    };
+                    Base::Clasp(clasp, f32::INFINITY)
+                } else {
+                    Base::Free
+                },
             });
         }
     }

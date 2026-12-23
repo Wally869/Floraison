@@ -160,7 +160,10 @@ export const leafFields: Field<LeafParams>[] = [
 	l('end', 'Highest position', 0, 1),
 	l('angle', 'Down angle', 0, 150, 1, { unit: '°' }),
 	l('rotation_angle', 'Rotation angle', 0, 360, 0.5, { unit: '°' }),
-	l('top_scale', 'Size at the top', 0.1, 2)
+	l('top_scale', 'Size at the top', 0.1, 2),
+	l('petiole', 'Leaf stalk', 0, 1.5, 0.01, {
+		hint: 'Length compared to the blade. 0 = the blade starts on the stem'
+	})
 ];
 
 const n = range<InflorescenceParams>();

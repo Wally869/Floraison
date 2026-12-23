@@ -109,6 +109,16 @@ class PlantState {
 
 export const plant = new PlantState();
 
+/** In degrees. A sun on the horizon would give shadows without an end. */
+export const MIN_SUN_HEIGHT = 8;
+
+export interface SunPlace {
+	/** Around the plant. 0 = in front, 90 = on the right. */
+	angle: number;
+	/** Above the horizon. 90 = overhead. */
+	height: number;
+}
+
 export interface ViewerSettings {
 	style: 'stylized' | 'realistic';
 	/** Blurred garden behind the plant. Realistic style only. */
@@ -119,6 +129,8 @@ export interface ViewerSettings {
 	wireframe: boolean;
 	shadows: boolean;
 	backgroundColor: string;
+	/** Each style has its own sun. */
+	sun: Record<ViewerSettings['style'], SunPlace>;
 	exposure: number;
 	ambientIntensity: number;
 	skyColor: string;
@@ -138,6 +150,11 @@ export const viewerSettings: ViewerSettings = $state({
 	wireframe: false,
 	shadows: !isMobile(),
 	backgroundColor: '#714B4B',
+	sun: {
+		stylized: { angle: 36, height: 49 },
+		// Behind the plant and to the side, so that the petals glow.
+		realistic: { angle: 236, height: 42 }
+	},
 	exposure: 1,
 	ambientIntensity: 1.8,
 	skyColor: '#eaf3ff',

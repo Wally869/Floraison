@@ -149,6 +149,7 @@ export interface LeafParams {
 	angle: number;
 	rotation_angle: number;
 	top_scale: number;
+	petiole: number;
 	shape: PetalParams;
 }
 
@@ -210,6 +211,7 @@ export interface TreeParams {
 	bloom: number;
 	leaf_count: number;
 	leaf: PetalParams;
+	petiole: number;
 	fallen_petals: number;
 	seed: number;
 }
@@ -360,6 +362,7 @@ export const leaves = ({
 	angle: 40,
 	rotation_angle: 137.5,
 	top_scale: 0.6,
+	petiole: 0.25,
 	shape: petal({
 		width: 0.8,
 		base_width: 0.2,
@@ -445,6 +448,7 @@ export const tree = ({
 		color: [0.36, 0.55, 0.24],
 		...leaf
 	}),
+	petiole: 0.25,
 	fallen_petals: 120,
 	seed: 1,
 	...p

@@ -27,15 +27,17 @@ interface Look {
 	back: number;
 	/** Strength of the relief. */
 	relief: number;
+	/** Mirror-like reflection, as a fraction of that of a smooth wet surface. */
+	gloss: number;
 }
 
 const LOOKS: Record<(typeof KINDS)[number], Look> = {
-	smooth: { roughness: 0.38, scatter: 3.5, back: 1, relief: 0.5 },
-	petal: { roughness: 0.62, scatter: 1.3, back: 0.62, relief: 1 },
-	leaf: { roughness: 0.4, scatter: 1.15, back: 0.5, relief: 1 },
-	stem: { roughness: 0.5, scatter: 12, back: 1, relief: 0.6 },
-	bark: { roughness: 0.92, scatter: 40, back: 1, relief: 1 },
-	pollen: { roughness: 0.9, scatter: 12, back: 1, relief: 1 }
+	smooth: { roughness: 0.68, scatter: 3.2, back: 1, relief: 1.6, gloss: 0.45 },
+	petal: { roughness: 0.62, scatter: 1.3, back: 0.62, relief: 1, gloss: 1 },
+	leaf: { roughness: 0.4, scatter: 1.15, back: 0.5, relief: 1, gloss: 1 },
+	stem: { roughness: 0.62, scatter: 12, back: 1, relief: 1.1, gloss: 0.6 },
+	bark: { roughness: 0.92, scatter: 40, back: 1, relief: 1, gloss: 1 },
+	pollen: { roughness: 0.95, scatter: 9, back: 1, relief: 3.2, gloss: 0.12 }
 };
 
 const VERTEX_PARS = /* glsl */ `
@@ -55,6 +57,7 @@ vObjectPosition = position;
 const FRAGMENT_PARS = /* glsl */ `
 precision highp sampler2DArray;
 uniform vec4 looks[ ${KINDS.length} ];
+uniform float gloss[ ${KINDS.length} ];
 uniform float modelScale;
 uniform float skyFromMap;
 uniform sampler2DArray blades;
@@ -153,10 +156,16 @@ Tissue readBlade( vec3 color, bool isLeaf, bool isBack ) {
 
 Tissue readOther( vec3 color, int kind ) {
 	Tissue t = Tissue( color, 1.0, 1.0, vec2( 0.0 ), 0.0, 1.0 );
+	float own = fract( vOrgan.x * 7.31 );
+	float shift = 40.0 * vOrgan.x;
 	if ( kind == 0 ) {
-		float grain = noise3( vec3( vUv * vec2( 24.0, 60.0 ), 1.0 ) );
-		t.height = 0.3 * grain;
-		t.pigment = 0.8 + 0.5 * grain;
+		// Long cells, soft fibers and cloudy pigment.
+		float cells = noise3( vec3( vUv.x * 44.0, vUv.y * 90.0, shift ) );
+		float fibers = noise3( vec3( vUv.x * 20.0, vUv.y * 4.0, shift + 5.0 ) );
+		float clouds = noise3( vec3( vUv.x * 4.0, vUv.y * 9.0, shift + 9.0 ) );
+		t.height = 0.45 * cells + 0.55 * fibers;
+		t.pigment = ( 0.35 + 0.35 * cells + 0.5 * fibers + 0.9 * clouds ) * mix( 0.75, 1.3, own );
+		t.roughness = 0.85 + 0.4 * cells;
 	} else if ( kind == 3 ) {
 		float ribs = noise3( vec3( vUv.x * 26.0, vUv.y * 5.0, 2.0 ) );
 		float patches = noise3( vObjectPosition * modelScale * 14.0 );
@@ -172,9 +181,13 @@ Tissue readOther( vec3 color, int kind ) {
 		t.height = 0.45 * grain - 1.3 * cracks;
 		t.pigment = 0.7 + 0.9 * ( 1.0 - grain ) + 1.2 * cracks;
 	} else {
-		float grains = noise3( vec3( vUv * vec2( 34.0, 24.0 ), 3.0 ) );
-		t.height = grains;
-		t.pigment = 0.4 + 1.6 * ( 1.0 - grains );
+		// Grains on grains. The gaps between them are dark.
+		float grains = noise3( vec3( vUv * vec2( 30.0, 22.0 ), shift ) );
+		float dust = noise3( vec3( vUv * vec2( 74.0, 52.0 ), shift + 3.0 ) );
+		float clouds = noise3( vec3( vUv * vec2( 5.0, 4.0 ), shift + 7.0 ) );
+		t.height = 0.7 * grains + 0.3 * dust;
+		t.pigment = ( 0.15 + 0.9 * ( 1.0 - grains ) + 0.3 * dust + 0.5 * clouds ) * mix( 0.7, 1.35, own );
+		t.color = color * ( 0.78 + 0.42 * smoothstep( 0.15, 0.6, grains ) );
 	}
 	return t;
 }
@@ -273,6 +286,7 @@ export class PlantMaterial extends THREE.MeshPhysicalMaterial {
 				return new THREE.Vector4(roughness, scatter, back, relief);
 			})
 		},
+		gloss: { value: KINDS.map((k) => LOOKS[k].gloss) },
 		modelScale: { value: 1 },
 		skyFromMap: { value: 1 },
 		blades: { value: null as THREE.Texture | null },
@@ -340,6 +354,8 @@ export class PlantMaterial extends THREE.MeshPhysicalMaterial {
 			'#include <lights_physical_fragment>': `#include <lights_physical_fragment>
 				sheetLight( tissue.color, look.y * tissue.thickness, max( tissue.pigment, 0.05 ), sheetBack, sheetThrough );
 				throughOthers = isBlade || kind == 0 ? 0.75 * sheetThrough : vec3( 0.0 );
+				material.specularColor *= gloss[ kind ];
+				material.specularF90 *= gloss[ kind ];
 				material.diffuseColor = sheetBack;`,
 			'#include <lights_fragment_begin>': replaceAll(chunk.lights_fragment_begin, {
 				'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]':
